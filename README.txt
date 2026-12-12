@@ -1,5 +1,5 @@
-ORBIT Calendar V1.1.6
+ORBIT Calendar V1.1.7
 
-Header kompakt: Heute, Monat/Woche/Tag, Suche und Designwechsel. Pfeile und großer Termin-Button im Header entfernt. Abbrechen-/Schließen-Buttons in Dialogen entfernt; Tippen außerhalb schließt Dialoge weiterhin. Der Termin-Button in der Tagesliste bleibt erhalten.
+Feinschliff: Header kompakter und sauberer ausgerichtet; Buttons kleiner und dezenter. In der Tagesliste hat jeder Termin jetzt ein kleines × zum direkten Löschen. Gelöschte Termine wandern in den vorhandenen Papierkorb und können dort wiederhergestellt werden. Bearbeiten durch Antippen des Termins bleibt unverändert.
 
-Installation: Nur index.html im GitHub-Pages-Repository ersetzen. manifest.webmanifest, sw.js und Icons unverändert lassen.
+Installation: Im GitHub-Pages-Repository nur index.html ersetzen. manifest.webmanifest, sw.js und Icons unverändert lassen. Gespeicherte Termine bleiben erhalten (derselbe lokale Speicher-Schlüssel).
