@@ -1,5 +1,8 @@
-ORBIT Calendar V1.1.1 – Wochenansicht
+ORBIT Calendar V1.1.2 – Terminfenster
 
-Änderung: Die Wochenansicht passt jetzt alle sieben Tage in die verfügbare Handybreite ein. Horizontales Scrollen ist deaktiviert; die Zeitachse bleibt links sichtbar. Termine werden in den schmalen Spalten kompakter dargestellt.
+Änderungen:
+- Notizen in der Termindetailansicht erscheinen jetzt als dezente kleine Textzeile statt in einem großen Balken.
+- Die Farbauswahl zeigt zunächst nur die aktuell ausgewählte Farbe. Antippen öffnet die Palette und den eigenen Farbwähler.
+- Die bestehende Wochenansicht V1.1.1 bleibt erhalten.
 
-Update: ZIP entpacken und die enthaltenen Dateien im GitHub-Repository ersetzen. Die lokalen Kalenderdaten werden nicht verändert. Die ursprüngliche localStorage-Datenstruktur und der Schlüssel orbit_calendar_v1 bleiben erhalten.
+Update: ZIP entpacken und die enthaltenen Dateien im GitHub-Repository ersetzen. Der lokale Speicherschlüssel orbit_calendar_v1 bleibt unverändert; vorhandene Termine werden nicht absichtlich gelöscht.
