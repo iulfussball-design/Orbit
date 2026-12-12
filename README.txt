@@ -1,8 +1,5 @@
-ORBIT Calendar V1.1.2 – Terminfenster
+ORBIT Calendar V1.1.3 – Monatsansicht
 
-Änderungen:
-- Notizen in der Termindetailansicht erscheinen jetzt als dezente kleine Textzeile statt in einem großen Balken.
-- Die Farbauswahl zeigt zunächst nur die aktuell ausgewählte Farbe. Antippen öffnet die Palette und den eigenen Farbwähler.
-- Die bestehende Wochenansicht V1.1.1 bleibt erhalten.
+Änderung: In der Monatsansicht öffnet ein Tipp auf einen Termin-Chip jetzt zuerst die Tagesübersicht mit allen Terminen dieses Tages. Dort kann über „＋ Termin“ ein weiterer Termin hinzugefügt werden. Ein Termin lässt sich weiterhin in der Tagesübersicht antippen, um Details zu öffnen.
 
-Update: ZIP entpacken und die enthaltenen Dateien im GitHub-Repository ersetzen. Der lokale Speicherschlüssel orbit_calendar_v1 bleibt unverändert; vorhandene Termine werden nicht absichtlich gelöscht.
+Installation: Nur die Datei index.html im GitHub-Repository ersetzen. manifest.webmanifest, sw.js und die bisherigen Icons unverändert lassen. Kalenderdaten bleiben im lokalen Speicher (orbit_calendar_v1) und werden durch dieses Update nicht gelöscht.
