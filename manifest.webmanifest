@@ -1,14 +1,24 @@
 {
   "id": "./",
-  "name": "ORBIT – Christmas Edition",
+  "name": "ORBIT Calendar",
   "short_name": "ORBIT",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#171d1a",
-  "theme_color": "#171d1a",
+  "background_color": "#202321",
+  "theme_color": "#202321",
   "icons": [
-    {"src":"./icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},
-    {"src":"./icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }
