@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.1.10</title>
+<title>ORBIT Calendar · V1.1.11</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -59,6 +59,16 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 .event-chip.dragging-chip{opacity:.45;outline:1.5px dashed var(--accent)}
 .daycell.drop-target{background:color-mix(in srgb,var(--accent) 24%,var(--panel))!important;outline:2px solid var(--accent);outline-offset:-2px}
 .drag-ghost{position:fixed;pointer-events:none;z-index:45;padding:6px 10px;border-radius:8px;background:var(--panel);border:1.5px solid var(--accent);color:var(--text);font-size:12px;font-weight:650;box-shadow:0 10px 26px #0007;transform:translate(-50%,-125%);white-space:nowrap}
+
+
+.time-wheel-box{display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+.time-wheel-col{position:relative;height:96px;width:48px;overflow-y:auto;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-radius:7px;background:var(--panel2)}
+.time-wheel-col::-webkit-scrollbar{display:none}
+.time-wheel-pad{height:32px;flex:none}
+.time-wheel-item{height:32px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:650;color:var(--muted);scroll-snap-align:center;user-select:none;-webkit-user-select:none;transition:color .12s,transform .12s}
+.time-wheel-item.active{color:var(--text);font-size:17px;font-weight:750;transform:scale(1.04)}
+.time-wheel-sep{font-size:16px;font-weight:700;color:var(--muted);user-select:none}
+.time-wheel-box.disabled{opacity:.45;pointer-events:none}
 
 </style>
 </head>
@@ -287,7 +297,20 @@ function wireEvents(){
     if(Date.now()<suppressClickUntil)return;
     if(ev.target.closest('[data-event]'))return;
     let d=el.dataset.date;selected=d;cursor=parseDate(d);
-    if(view==='month')dayList(d);else newEvent(d);
+    if(view==='month'){dayList(d)}
+    else if(el.classList.contains('day-canvas')){
+      let rect=el.getBoundingClientRect();
+      let relY=Math.max(0,(ev.clientY||0)-rect.top);
+      let firstTime=document.querySelector('.day-times .day-time');
+      let minHour=firstTime?parseInt(firstTime.textContent,10):6;
+      let startM=Math.round((minHour*60+relY)/15)*15;
+      startM=Math.max(0,Math.min(23*60+45,startM));
+      let endM=Math.min(23*60+59,startM+60);
+      if(endM<=startM)endM=Math.min(23*60+59,startM+30);
+      newEvent(d,minToTime(startM),minToTime(endM));
+    }else{
+      newEvent(d);
+    }
   }));
 }
 function quickTimeShift(e){
@@ -296,21 +319,23 @@ function quickTimeShift(e){
     <div class="detail-meta">${esc(e.title)} · ${fmt(parseDate(e.date),{weekday:'long',day:'numeric',month:'long'})}</div>
     <form id="shiftForm" style="margin-top:14px">
       <div class="formgrid">
-        <div class="field"><label>NEUE STARTZEIT</label><input type="time" name="start" value="${e.start}" ${e.allDay?'disabled':''}></div>
-        <div class="field"><label>NEUE ENDZEIT</label><input type="time" name="end" value="${e.end}" ${e.allDay?'disabled':''}></div>
+        <div class="field"><label>NEUE STARTZEIT</label><div id="shiftStartWheel"></div></div>
+        <div class="field"><label>NEUE ENDZEIT</label><div id="shiftEndWheel"></div></div>
       </div>
       <div class="modal-actions"><span></span><div class="right-actions"><button class="primary" type="submit">Übernehmen</button></div></div>
     </form>`);
   let f=document.getElementById('shiftForm');
-  f.elements.start.onchange=()=>{
+  let swStart=createTimeWheel('shiftStartWheel',e.start,val=>{
     if(e.allDay)return;
-    let s=timeMin(f.elements.start.value);
-    f.elements.end.value=minToTime(Math.min(23*60+59,s+dur));
-  };
+    let s=timeMin(val);
+    swEnd.setValue(minToTime(Math.min(23*60+59,s+dur)));
+  });
+  let swEnd=createTimeWheel('shiftEndWheel',e.end);
+  if(e.allDay){swStart.setDisabled(true);swEnd.setDisabled(true)}
   f.onsubmit=ev=>{
     ev.preventDefault();
     if(!e.allDay){
-      let ns=f.elements.start.value,ne=f.elements.end.value;
+      let ns=swStart.getValue(),ne=swEnd.getValue();
       if(timeMin(ne)<=timeMin(ns)){alert('Die Endzeit muss nach der Startzeit liegen.');return}
       data.events=data.events.map(x=>x.id===e.id?{...x,start:ns,end:ne}:x);
       save();
@@ -321,12 +346,94 @@ function quickTimeShift(e){
 }
 function modal(content){document.getElementById('modalRoot').innerHTML=`<div class="overlay" id="overlay"><div class="modal">${content}</div></div>`;document.getElementById('overlay').addEventListener('click',e=>{if(e.target.id==='overlay')closeModal()})}
 function closeModal(){document.getElementById('modalRoot').innerHTML=''}
-function newEvent(date=selected){eventForm({id:null,title:'',date,start:'09:00',end:'10:00',allDay:false,color:palette[0],location:'',note:''})}
+
+function createTimeWheel(containerId, initialVal, onChange){
+  let box=document.getElementById(containerId);
+  if(!box)return{getValue:()=>initialVal,setValue:()=>{},setDisabled:()=>{}};
+  let [initH,initM]=(initialVal||'09:00').split(':').map(n=>parseInt(n,10)||0);
+  let curH=Math.max(0,Math.min(23,initH)),curM=Math.max(0,Math.min(59,initM));
+  const itemH=32;
+  const buildCol=(maxVal,step,activeVal,cls)=>{
+    let items=[];
+    for(let v=0;v<=maxVal;v+=step){
+      let lbl=String(v).padStart(2,'0');
+      items.push(`<div class="time-wheel-item ${v===activeVal?'active':''}" data-val="${v}">${lbl}</div>`);
+    }
+    return `<div class="time-wheel-col ${cls}" tabindex="0" role="listbox"><div class="time-wheel-pad"></div>${items.join('')}<div class="time-wheel-pad"></div></div>`;
+  };
+  box.innerHTML=`<div class="time-wheel-box" id="${containerId}_box">${buildCol(23,1,curH,'wh-h')}<span class="time-wheel-sep">:</span>${buildCol(59,1,curM,'wh-m')}</div>`;
+  let boxEl=document.getElementById(containerId+'_box');
+  let hCol=boxEl.querySelector('.wh-h'),mCol=boxEl.querySelector('.wh-m');
+  const syncActive=(col,val)=>{
+    col.querySelectorAll('.time-wheel-item').forEach(el=>el.classList.toggle('active',parseInt(el.dataset.val,10)===val));
+  };
+  const setPositions=(hVal,mVal,smooth=false)=>{
+    curH=Math.max(0,Math.min(23,hVal));
+    curM=Math.max(0,Math.min(59,mVal));
+    hCol.scrollTo({top:curH*itemH,behavior:smooth?'smooth':'auto'});
+    mCol.scrollTo({top:curM*itemH,behavior:smooth?'smooth':'auto'});
+    syncActive(hCol,curH);
+    syncActive(mCol,curM);
+  };
+  setPositions(curH,curM,false);
+  let scrollTimer=null;
+  const attachCol=(col,isHour)=>{
+    col.querySelectorAll('.time-wheel-item').forEach(item=>{
+      item.addEventListener('click',()=>{
+        let v=parseInt(item.dataset.val,10);
+        if(isHour)setPositions(v,curM,true);else setPositions(curH,v,true);
+        if(onChange)onChange(`${String(curH).padStart(2,'0')}:${String(curM).padStart(2,'0')}`);
+      });
+    });
+    col.addEventListener('scroll',()=>{
+      let idx=Math.round(col.scrollTop/itemH);
+      let maxV=isHour?23:59;
+      idx=Math.max(0,Math.min(maxV,idx));
+      syncActive(col,idx);
+      if(scrollTimer)clearTimeout(scrollTimer);
+      scrollTimer=setTimeout(()=>{
+        let snapped=Math.round(col.scrollTop/itemH);
+        snapped=Math.max(0,Math.min(maxV,snapped));
+        col.scrollTo({top:snapped*itemH,behavior:'smooth'});
+        if(isHour)curH=snapped;else curM=snapped;
+        syncActive(col,snapped);
+        if(onChange)onChange(`${String(curH).padStart(2,'0')}:${String(curM).padStart(2,'0')}`);
+      },80);
+    },{passive:true});
+  };
+  attachCol(hCol,true);
+  attachCol(mCol,false);
+  return{
+    getValue:()=>{
+      let hIdx=Math.max(0,Math.min(23,Math.round(hCol.scrollTop/itemH)));
+      let mIdx=Math.max(0,Math.min(59,Math.round(mCol.scrollTop/itemH)));
+      return `${String(hIdx).padStart(2,'0')}:${String(mIdx).padStart(2,'0')}`;
+    },
+    setValue:(val)=>{
+      let [nh,nm]=(val||'09:00').split(':').map(n=>parseInt(n,10)||0);
+      setPositions(nh,nm,true);
+    },
+    setDisabled:(dis)=>{
+      boxEl.classList.toggle('disabled',!!dis);
+    }
+  };
+}
+
+function newEvent(date=selected,startDefault=null,endDefault=null){
+  let sVal=startDefault,eVal=endDefault;
+  if(!sVal||!eVal){
+    let now=new Date(),m=Math.round((now.getHours()*60+now.getMinutes())/15)*15;
+    m=Math.max(0,Math.min(23*60+45,m));
+    sVal=sVal||minToTime(m);
+    eVal=eVal||minToTime(Math.min(23*60+59,m+60));
+  }
+  eventForm({id:null,title:'',date,start:sVal,end:eVal,allDay:false,color:palette[0],location:'',note:''})
+}
 function eventForm(e){modal(`<h2>${e.id?'Termin bearbeiten':'Neuer Termin'}</h2><form id="eventForm"><div class="formgrid">
 <div class="field full"><label>TITEL</label><input name="title" required maxlength="100" placeholder="Was steht an?" value="${esc(e.title)}"></div>
 <div class="field"><label>DATUM</label><input type="date" name="date" required value="${e.date}"></div>
 <div class="field"><label>FARBE</label><button type="button" class="subbtn color-toggle" id="toggleColors"><span class="color-preview" id="colorPreview" style="--chosen-color:${e.color}"></span><span id="colorToggleText">Farbe ändern</span><span aria-hidden="true">⌄</span></button><div class="swatches color-options hidden" id="colorOptions">${palette.map(c=>`<button type="button" class="swatch ${c===e.color?'active':''}" data-color="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}<input type="color" id="customColor" value="${e.color}" title="Eigene Farbe" style="width:40px;height:32px;padding:2px"></div><input type="hidden" name="color" value="${e.color}"></div>
-<div class="field"><label>BEGINN</label><input type="time" name="start" value="${e.start}"></div><div class="field"><label>ENDE</label><input type="time" name="end" value="${e.end}"></div>
+<div class="field"><label>BEGINN</label><div id="startWheel"></div></div><div class="field"><label>ENDE</label><div id="endWheel"></div></div>
 <div class="field full"><label><input type="checkbox" name="allDay" ${e.allDay?'checked':''} style="width:auto"> Ganztägiger Termin</label></div>
 <div class="field full"><label>ORT · OPTIONAL</label><div class="location-row"><input id="eventLocation" name="location" value="${esc(e.location||'')}" placeholder="Ort oder Adresse"><a class="maps-link" id="mapsSearch" href="https://www.google.com/maps/search/?api=1" target="_blank" rel="noopener noreferrer" aria-label="Ort in Google Maps suchen">⌖ Maps</a></div></div>
 <div class="field full"><label>NOTIZ · OPTIONAL</label><textarea name="note" placeholder="Weitere Informationen …">${esc(e.note||'')}</textarea></div>
@@ -336,11 +443,13 @@ let locationInput=document.getElementById('eventLocation'),mapsSearch=document.g
 function updateMapsLink(){let query=locationInput.value.trim();mapsSearch.href=query?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(query):'https://www.google.com/maps/search/?api=1';mapsSearch.setAttribute('aria-disabled',query?'false':'true');mapsSearch.style.opacity=query?'1':'.55'}
 locationInput.addEventListener('input',updateMapsLink);updateMapsLink();
 let colorOptions=document.getElementById('colorOptions'),toggleColors=document.getElementById('toggleColors');toggleColors.onclick=()=>{colorOptions.classList.toggle('hidden');toggleColors.querySelector('span:last-child').textContent=colorOptions.classList.contains('hidden')?'⌄':'⌃'};form.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>setColor(b.dataset.color));document.getElementById('customColor').oninput=ev=>setColor(ev.target.value);function setColor(c){form.elements.color.value=c;form.querySelectorAll('[data-color]').forEach(b=>b.classList.toggle('active',b.dataset.color===c));document.getElementById('customColor').value=c;document.getElementById('colorPreview').style.setProperty('--chosen-color',c)}
-form.elements.allDay.onchange=()=>{form.elements.start.disabled=form.elements.end.disabled=form.elements.allDay.checked};
+let startWheel=createTimeWheel('startWheel',e.start);
+let endWheel=createTimeWheel('endWheel',e.end);
+form.elements.allDay.onchange=()=>{let dis=form.elements.allDay.checked;startWheel.setDisabled(dis);endWheel.setDisabled(dis)};
 form.elements.allDay.dispatchEvent(new Event('change'));
 
 if(e.id)document.getElementById('deleteEvent').onclick=()=>{let x=data.events.find(x=>x.id===e.id);if(x){data.events=data.events.filter(x=>x.id!==e.id);data.trash.push({...x,deletedAt:Date.now()});save();closeModal();render()}};
-form.onsubmit=ev=>{ev.preventDefault();let f=new FormData(form),allDay=f.has('allDay'),start=f.get('start'),end=f.get('end');if(!allDay&&timeMin(end)<=timeMin(start)){alert('Die Endzeit muss nach der Startzeit liegen.');return}let item={id:e.id||uid(),title:f.get('title').trim(),date:f.get('date'),start:allDay?'00:00':start,end:allDay?'23:59':end,allDay,color:f.get('color'),location:f.get('location').trim(),note:f.get('note').trim()};if(e.id)data.events=data.events.map(x=>x.id===e.id?item:x);else data.events.push(item);selected=item.date;cursor=parseDate(item.date);save();closeModal();render()};
+form.onsubmit=ev=>{ev.preventDefault();let f=new FormData(form),allDay=f.has('allDay'),start=startWheel.getValue(),end=endWheel.getValue();if(!allDay&&timeMin(end)<=timeMin(start)){alert('Die Endzeit muss nach der Startzeit liegen.');return}let item={id:e.id||uid(),title:f.get('title').trim(),date:f.get('date'),start:allDay?'00:00':start,end:allDay?'23:59':end,allDay,color:f.get('color'),location:f.get('location').trim(),note:f.get('note').trim()};if(e.id)data.events=data.events.map(x=>x.id===e.id?item:x);else data.events.push(item);selected=item.date;cursor=parseDate(item.date);save();closeModal();render()};
 }
 function detail(id){let e=data.events.find(x=>x.id===id);if(!e)return;modal(`<div style="height:5px;background:${e.color};border-radius:5px;margin-bottom:16px"></div><div class="detail-head"><h2>${esc(e.title)}</h2><button type="button" class="delete-event" id="deleteDetail" aria-label="Termin löschen" title="Termin löschen">×</button></div><div class="detail-time-hero">${e.allDay?'Ganztägig':`${esc(e.start)} – ${esc(e.end)}`}</div><div class="detail-meta">${fmt(eventDate(e),{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>${e.location?`<div class="detail-meta">⌖ ${esc(e.location)} <a class="maps-link" style="margin-left:8px;padding:5px 8px" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.location)}" target="_blank" rel="noopener noreferrer">Maps öffnen</a></div>`:''}${e.note?`<div class="detail-note">${esc(e.note)}</div>`:''}<div class="modal-actions"><div class="right-actions"><button class="primary" id="editDetail">Bearbeiten</button></div></div>`);document.getElementById('editDetail').onclick=()=>eventForm(e);document.getElementById('deleteDetail').onclick=()=>{data.events=data.events.filter(x=>x.id!==e.id);data.trash.push({...e,deletedAt:Date.now()});save();closeModal();render()}}
 function dayListBody(d){let items=visibleEvents(d).sort(sortEvents);return `<div class="day-list">${items.length?items.map(e=>`<div class="event-row"><button class="list-event" data-id="${e.id}"><span class="dot" style="--event-color:${e.color}"></span><span class="list-event-main"><span class="list-event-time">${e.allDay?'Ganztägig':`${esc(e.start)} – ${esc(e.end)}`}</span><span class="list-event-title">${esc(e.title)}</span></span></button><button class="delete-event" data-delete-id="${e.id}" aria-label="Termin löschen" title="Termin löschen">×</button></div>`).join(''):'<div class="empty">Keine Termine an diesem Tag.</div>'}</div>`}
