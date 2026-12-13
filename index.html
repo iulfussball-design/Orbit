@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.1.12</title>
+<title>ORBIT Calendar · V1.1.13</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -225,55 +225,6 @@ function wireEvents(){
           save();
         }
         
-const notifiedSet=new Set();
-function requestNotifyPermission(){
-  if(!('Notification'in window)){alert('Dein Browser unterstützt keine System-Benachrichtigungen.');return}
-  if(Notification.permission==='granted'){
-    new Notification('ORBIT Calendar',{body:'Benachrichtigungen sind aktiv.',silent:false});
-    return;
-  }
-  Notification.requestPermission().then(perm=>{
-    if(perm==='granted'){
-      new Notification('ORBIT Calendar',{body:'Benachrichtigungen sind jetzt aktiviert.',silent:false});
-    }else{
-      alert('Benachrichtigungen wurden nicht freigegeben.');
-    }
-  });
-}
-document.getElementById('notifyBtn').onclick=requestNotifyPermission;
-function checkReminders(){
-  let now=new Date(),nowMs=now.getTime();
-  data.events.forEach(e=>{
-    let rem=e.reminder??15;
-    if(rem<0||e.allDay)return;
-    let [y,m,d]=e.date.split('-').map(Number);
-    let [hh,mm]=e.start.split(':').map(Number);
-    let evMs=new Date(y,m-1,d,hh,mm,0,0).getTime();
-    let triggerMs=evMs-rem*60000;
-    let key=`${e.id}_${e.date}_${e.start}_${rem}`;
-    if(notifiedSet.has(key))return;
-    // Fire if we are within [triggerMs, triggerMs + 2 min]
-    if(nowMs>=triggerMs&&nowMs<=triggerMs+120000){
-      notifiedSet.add(key);
-      let msg=rem===0?`${e.title} startet jetzt (${e.start})`:`${e.title} um ${e.start} (in ${rem} Min.)`;
-      if('Notification'in window&&Notification.permission==='granted'){
-        try{
-          if(navigator.serviceWorker&&navigator.serviceWorker.controller){
-            navigator.serviceWorker.ready.then(reg=>reg.showNotification('ORBIT Calendar',{body:msg,tag:key}));
-          }else{
-            new Notification('ORBIT Calendar',{body:msg,tag:key});
-          }
-        }catch{
-          new Notification('ORBIT Calendar',{body:msg,tag:key});
-        }
-      }
-    }
-  });
-}
-setInterval(checkReminders,15000);
-setTimeout(checkReminders,1500);
-
-render();
       };
       el.addEventListener('touchend',endDayDrag,{passive:true});
       el.addEventListener('touchcancel',endDayDrag,{passive:true});
@@ -524,6 +475,103 @@ let root=document.getElementById('calendar'),swipeState=null;root.addEventListen
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 function refreshNowIndicator(){if(view!=='day')return;let now=new Date(),mins=now.getHours()*60+now.getMinutes(),canvas=document.querySelector('.day-canvas');if(!canvas)return;let all=canvas.closest('.dayview');if(!all)return;let times=all.querySelectorAll('.day-time');if(!times.length)return;let minH=parseInt(times[0].textContent,10),maxH=minH+times.length;let existing=canvas.querySelector('[data-now-line]');let nowLabel=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;if(sameDay(cursor,now)&&mins>=minH*60&&mins<=maxH*60){let top=mins-minH*60;if(existing){existing.style.top=top+'px';let badge=existing.querySelector('.now-badge');if(badge)badge.textContent=nowLabel}else{let div=document.createElement('div');div.className='now-line';div.dataset.nowLine='1';div.style.top=top+'px';div.innerHTML=`<span class="now-badge">${nowLabel}</span>`;canvas.appendChild(div)}}else if(existing){existing.remove()}}
 setInterval(refreshNowIndicator,30000);
+const notifiedSet=new Set();
+function showNotice(msg){
+  let old=document.getElementById('orbitNotice');
+  if(old)old.remove();
+  let n=document.createElement('div');
+  n.id='orbitNotice';
+  n.textContent=msg;
+  n.style.cssText='position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--panel2);color:var(--text);border:1px solid var(--accent);padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;z-index:50;box-shadow:var(--shadow);max-width:90vw;text-align:center';
+  document.body.appendChild(n);
+  setTimeout(()=>{if(n.parentNode)n.remove()},3200);
+}
+function syncNotifyBtn(){
+  let b=document.getElementById('notifyBtn');
+  if(!b)return;
+  if('Notification'in window&&Notification.permission==='granted'){
+    b.style.borderColor='var(--accent)';
+    b.title='Benachrichtigungen aktiv';
+  }else{
+    b.style.borderColor='';
+    b.title='Benachrichtigungen aktivieren';
+  }
+}
+function sendLocalAlert(title,body,tag){
+  if('Notification'in window&&Notification.permission==='granted'){
+    try{
+      if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){
+        navigator.serviceWorker.getRegistration().then(reg=>{
+          if(reg&&reg.showNotification){
+            reg.showNotification(title,{body,tag:tag||'orbit-alert'});
+          }else{
+            new Notification(title,{body,tag:tag||'orbit-alert'});
+          }
+        }).catch(()=>{new Notification(title,{body,tag:tag||'orbit-alert'})});
+      }else{
+        new Notification(title,{body,tag:tag||'orbit-alert'});
+      }
+      return;
+    }catch{}
+  }
+  showNotice(`${title}: ${body}`);
+}
+function requestNotifyPermission(){
+  if(!('Notification'in window)){
+    showNotice('Dein Browser unterstützt keine System-Benachrichtigungen – In-App-Hinweise sind aktiv.');
+    return;
+  }
+  if(Notification.permission==='granted'){
+    syncNotifyBtn();
+    sendLocalAlert('ORBIT Calendar','Benachrichtigungen sind aktiv.','orbit-test');
+    return;
+  }
+  if(Notification.permission==='denied'){
+    showNotice('Benachrichtigungen sind im Browser blockiert. Bitte in den Chrome-/Site-Einstellungen erlauben.');
+    return;
+  }
+  try{
+    let p=Notification.requestPermission();
+    if(p&&typeof p.then==='function'){
+      p.then(perm=>{
+        syncNotifyBtn();
+        if(perm==='granted'){
+          sendLocalAlert('ORBIT Calendar','Benachrichtigungen sind jetzt aktiviert.','orbit-test');
+        }else{
+          showNotice('Benachrichtigungen wurden nicht freigegeben.');
+        }
+      });
+    }else{
+      syncNotifyBtn();
+    }
+  }catch{
+    showNotice('Erlaubnis konnte hier nicht angefordert werden.');
+  }
+}
+const notifyBtnEl=document.getElementById('notifyBtn');
+if(notifyBtnEl)notifyBtnEl.onclick=requestNotifyPermission;
+syncNotifyBtn();
+function checkReminders(){
+  let now=new Date(),nowMs=now.getTime();
+  data.events.forEach(e=>{
+    let rem=e.reminder??15;
+    if(rem<0||e.allDay)return;
+    let [y,m,d]=e.date.split('-').map(Number);
+    let [hh,mm]=e.start.split(':').map(Number);
+    let evMs=new Date(y,m-1,d,hh,mm,0,0).getTime();
+    let triggerMs=evMs-rem*60000;
+    let key=`${e.id}_${e.date}_${e.start}_${rem}`;
+    if(notifiedSet.has(key))return;
+    if(nowMs>=triggerMs&&nowMs<=triggerMs+120000){
+      notifiedSet.add(key);
+      let msg=rem===0?`${e.title} startet jetzt (${e.start})`:`${e.title} um ${e.start} (in ${rem} Min.)`;
+      sendLocalAlert('ORBIT Calendar',msg,key);
+    }
+  });
+}
+setInterval(checkReminders,15000);
+setTimeout(checkReminders,1500);
+
 render();
 })();
 </script>
