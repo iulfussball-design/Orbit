@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.2.7</title>
+<title>ORBIT Calendar · V1.2.8</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -1142,6 +1142,37 @@ function exportBackupJSON(){
   showNotice('Backup (JSON) heruntergeladen.');
 }
 
+function dedupeEvents(){
+  if(!Array.isArray(data.events)||!data.events.length)return 0;
+  let seen=new Set();
+  let unique=[];
+  let removed=0;
+  data.events.forEach(item=>{
+    if(!item)return;
+    let key=[
+      (item.title||'').trim().toLowerCase(),
+      item.date||'',
+      eventEndISO(item),
+      item.allDay?'1':'0',
+      item.start||'',
+      item.end||'',
+      (item.location||'').trim().toLowerCase()
+    ].join('|');
+    if(seen.has(key)){
+      removed++;
+    }else{
+      seen.add(key);
+      unique.push(item);
+    }
+  });
+  if(removed>0){
+    pushUndo(`${removed} doppelte Termine entfernt`);
+    data.events=unique;
+    save();
+    render();
+  }
+  return removed;
+}
 function openBackupModal(){
   ensureTrash();
   let evCount=(data.events||[]).length;
@@ -1149,6 +1180,7 @@ function openBackupModal(){
   modal(`<h2>Backup & Daten</h2>
     <div class="detail-meta">Aktuell gespeichert: ${evCount} Termine · ${trCount} im Papierkorb</div>
     <div class="day-list" style="margin-top:14px">
+      <button type="button" class="subbtn" id="doDedupeEvents" style="padding:11px 14px;border-radius:10px;border-color:var(--accent)">Doppelte Termine automatisch entfernen</button>
       <button type="button" class="primary" id="doExportJson" style="padding:11px 14px;border-radius:10px">Backup als JSON herunterladen</button>
       <label class="field" style="margin-top:6px">
         <span style="font-size:11px;color:var(--muted);letter-spacing:.06em">BACKUP WIEDERHERSTELLEN (JSON-DATEI)</span>
@@ -1162,6 +1194,15 @@ function openBackupModal(){
       <span></span>
       <div class="right-actions"><button type="button" class="subbtn" id="closeBackupBtn">Schließen</button></div>
     </div>`);
+  document.getElementById('doDedupeEvents').onclick=()=>{
+    let count=dedupeEvents();
+    if(count>0){
+      closeModal();
+      showNotice(`${count} doppelte Termine entfernt.`);
+    }else{
+      showNotice('Keine doppelten Termine gefunden.');
+    }
+  };
   document.getElementById('doExportJson').onclick=exportBackupJSON;
   document.getElementById('closeBackupBtn').onclick=closeModal;
   document.getElementById('importJsonFile').onchange=ev=>{
@@ -1176,6 +1217,7 @@ function openBackupModal(){
         if(!incomingEvents){showNotice('Ungültige Backup-Datei.');return}
         let incomingTrash=Array.isArray(parsed.trash)?parsed.trash:[];
         if(merge){
+          pushUndo('Backup zusammengeführt');
           let existingIds=new Set((data.events||[]).map(x=>x.id));
           let added=0;
           incomingEvents.forEach(item=>{
