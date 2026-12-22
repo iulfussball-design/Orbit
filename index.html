@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.1.22</title>
+<title>ORBIT Calendar · V1.1.23</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -201,42 +201,15 @@ function wireEvents(){
       }else detail(el.dataset.event);
     });
 
-    // Long-press drag in Day View & Week View (vertical time move + optional day column in week view)
+    // Long-press drag in Day View & Week View (vertical time move + auto-scroll + optional day column in week view)
     if((view==='day'||view==='week')&&el.classList.contains('eventblock')){
-      let holdTimer=null,drag=null;
+      let holdTimer=null,drag=null,autoScrollTimer=null,lastTouch=null;
       const clearHold=()=>{if(holdTimer){clearTimeout(holdTimer);holdTimer=null}};
-      el.addEventListener('touchstart',ev=>{
-        if(ev.touches.length!==1)return;
-        let eObj=data.events.find(x=>x.id===el.dataset.event);
-        if(!eObj||eObj.allDay)return;
-        let t=ev.touches[0],dragStartX=t.clientX,dragStartY=t.clientY,startTop=parseFloat(el.style.top)||0,origStart=timeMin(eObj.start),origEnd=timeMin(eObj.end),dur=Math.max(15,origEnd-origStart);
-        let container=el.closest('.day-canvas')||el.closest('.weekview');
-        let timesEl=view==='day'?document.querySelector('.day-times .day-time'):document.querySelector('.weekview .time-label');
-        let minHour=timesEl?parseInt(timesEl.textContent,10):6;
-        holdTimer=setTimeout(()=>{
-          holdTimer=null;
-          if(navigator.vibrate)try{navigator.vibrate(25)}catch{}
-          let pill=document.createElement('div');
-          pill.className='drag-time-pill';
-          pill.textContent=`${eObj.start} – ${eObj.end}`;
-          document.body.appendChild(pill);
-          el.classList.add('dragging-ev');
-          el.style.left='4px';
-          el.style.width='calc(100% - 8px)';
-          drag={eObj,startY:t.clientY,startX:t.clientX,startTop,origStart,dur,minHour,pill,newStart:origStart,newEnd:origEnd,targetDate:eObj.date,container};
-        },360);
-      },{passive:true});
-
-      el.addEventListener('touchmove',ev=>{
-        if(holdTimer&&!drag){
-          let t=ev.touches[0];
-          if(Math.hypot(t.clientX-dragStartX,t.clientY-dragStartY)>10)clearHold();
-          return;
-        }
-        if(!drag)return;
-        ev.preventDefault();
-        ev.stopPropagation();
-        let t=ev.touches[0],dy=t.clientY-drag.startY;
+      const stopAutoScroll=()=>{if(autoScrollTimer){clearInterval(autoScrollTimer);autoScrollTimer=null}};
+      const updateDragPosition=(touchPt)=>{
+        if(!drag||!touchPt)return;
+        let scrollDiff=drag.scroller?(drag.scroller.scrollTop-drag.startScrollTop):0;
+        let dy=(touchPt.clientY-drag.startY)+scrollDiff;
         // 1px = 1min, snap to 15-minute increments
         let rawMins=drag.origStart+dy;
         let snappedStart=Math.round(rawMins/15)*15;
@@ -249,7 +222,7 @@ function wireEvents(){
         let label=`${minToTime(snappedStart)} – ${minToTime(snappedEnd)}`;
         if(view==='week'){
           let cols=[...document.querySelectorAll('.weekview .daycolumn')];
-          let hit=cols.find(c=>{let r=c.getBoundingClientRect();return t.clientX>=r.left&&t.clientX<=r.right});
+          let hit=cols.find(c=>{let r=c.getBoundingClientRect();return touchPt.clientX>=r.left&&touchPt.clientX<=r.right});
           if(hit&&hit.dataset.date){
             drag.targetDate=hit.dataset.date;
             if(el.parentElement!==hit)hit.appendChild(el);
@@ -258,13 +231,80 @@ function wireEvents(){
           }
         }
         drag.pill.textContent=label;
+      };
+      el.addEventListener('touchstart',ev=>{
+        if(ev.touches.length!==1)return;
+        let eObj=data.events.find(x=>x.id===el.dataset.event);
+        if(!eObj||eObj.allDay)return;
+        let t=ev.touches[0],dragStartX=t.clientX,dragStartY=t.clientY,startTop=parseFloat(el.style.top)||0,origStart=timeMin(eObj.start),origEnd=timeMin(eObj.end),dur=Math.max(15,origEnd-origStart);
+        let scroller=el.closest('.weekview')||el.closest('.dayview');
+        let container=el.closest('.day-canvas')||scroller;
+        let timesEl=view==='day'?document.querySelector('.day-times .day-time'):document.querySelector('.weekview .time-label');
+        let minHour=timesEl?parseInt(timesEl.textContent,10):6;
+        holdTimer=setTimeout(()=>{
+          holdTimer=null;
+          if(navigator.vibrate)try{navigator.vibrate(25)}catch{}
+          if(scroller)scroller.classList.add('dragging-lock');
+          let startScrollTop=scroller?scroller.scrollTop:0;
+          let pill=document.createElement('div');
+          pill.className='drag-time-pill';
+          pill.textContent=`${eObj.start} – ${eObj.end}`;
+          document.body.appendChild(pill);
+          el.classList.add('dragging-ev');
+          el.style.left='4px';
+          el.style.width='calc(100% - 8px)';
+          drag={eObj,startY:t.clientY,startX:t.clientX,startTop,origStart,dur,minHour,pill,newStart:origStart,newEnd:origEnd,targetDate:eObj.date,container,scroller,startScrollTop};
+        },360);
+      },{passive:true});
+
+      el.addEventListener('touchmove',ev=>{
+        if(holdTimer&&!drag){
+          let t=ev.touches[0];
+          if(Math.hypot(t.clientX-dragStartX,t.clientY-dragStartY)>10)clearHold();
+          return;
+        }
+        if(!drag)return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        let t=ev.touches[0];
+        lastTouch=t;
+        updateDragPosition(t);
+        if(drag.scroller){
+          let rect=drag.scroller.getBoundingClientRect();
+          let edgeZone=56;
+          let scrollSpeed=0;
+          if(t.clientY<rect.top+edgeZone){
+            let ratio=Math.min(1,(rect.top+edgeZone-t.clientY)/edgeZone);
+            scrollSpeed=-Math.max(3,Math.round(ratio*12));
+          }else if(t.clientY>rect.bottom-edgeZone){
+            let ratio=Math.min(1,(t.clientY-(rect.bottom-edgeZone))/edgeZone);
+            scrollSpeed=Math.max(3,Math.round(ratio*12));
+          }
+          if(scrollSpeed!==0){
+            if(!autoScrollTimer){
+              autoScrollTimer=setInterval(()=>{
+                if(!drag||!drag.scroller)return;
+                let prev=drag.scroller.scrollTop;
+                drag.scroller.scrollTop=prev+scrollSpeed;
+                if(drag.scroller.scrollTop!==prev){
+                  updateDragPosition(lastTouch);
+                }
+              },16);
+            }
+          }else{
+            stopAutoScroll();
+          }
+        }
       },{passive:false});
 
       const endDayDrag=()=>{
         clearHold();
+        stopAutoScroll();
+        lastTouch=null;
         if(!drag)return;
         let d=drag;drag=null;
         suppressClickUntil=Date.now()+400;
+        if(d.scroller)d.scroller.classList.remove('dragging-lock');
         el.classList.remove('dragging-ev');
         if(d.pill)d.pill.remove();
         let nextStart=minToTime(d.newStart),nextEnd=minToTime(d.newEnd);
