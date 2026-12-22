@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.1.36</title>
+<title>ORBIT Calendar · V1.2.0</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -127,6 +127,8 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 <header>
   <div class="brand">ORBIT<small>CALENDAR</small></div>
   <div class="header-actions">
+    <button class="iconbtn" id="trashBtn" aria-label="Papierkorb" title="Papierkorb">🗑</button>
+    <button class="iconbtn" id="backupBtn" aria-label="Backup und Export" title="Backup / Export / Import">⤓</button>
     <button class="iconbtn" id="notifyBtn" aria-label="Benachrichtigungen" title="Benachrichtigungen aktivieren">🔔</button>
     <button class="iconbtn" id="themeBtn" aria-label="Design wechseln" title="Design wechseln">◐</button>
     <button class="iconbtn" id="searchBtn" aria-label="Suche" title="Termine suchen">⌕</button>
@@ -501,7 +503,182 @@ function wireEvents(){
         selected=movedDate;
         cursor=parseDate(movedDate);
         save();
-        render();
+        function ensureTrash(){
+  if(!Array.isArray(data.trash))data.trash=[];
+}
+function openTrashModal(){
+  ensureTrash();
+  const rows=()=>{
+    if(!data.trash.length){
+      return '<div class="empty">Der Papierkorb ist leer.</div>';
+    }
+    return data.trash.slice().reverse().map(item=>{
+      let metaDate=fmtDMY(item.date||'');
+      let metaTime=item.allDay?'Ganztägig':`${esc(item.start||'')}–${esc(item.end||'')}`;
+      return `<div class="event-row">
+        <div class="list-event" style="cursor:default">
+          <span class="dot" style="--event-color:${item.color||palette[0]}"></span>
+          <span class="list-event-main">
+            <span class="list-event-time">${esc(metaDate)} · ${metaTime}</span>
+            <span class="list-event-title">${esc(item.title||'Ohne Titel')}</span>
+          </span>
+        </div>
+        <button type="button" class="subbtn" data-restore-id="${esc(item.id)}" style="padding:6px 9px;font-size:12px">Wiederherstellen</button>
+        <button type="button" class="trash-btn" data-purge-id="${esc(item.id)}" aria-label="Endgültig löschen" title="Endgültig löschen">✕</button>
+      </div>`;
+    }).join('');
+  };
+  modal(`<h2>Papierkorb</h2>
+    <div class="detail-meta">Gelöschte Termine können wiederhergestellt oder endgültig entfernt werden.</div>
+    <div id="trashList" class="day-list" style="margin-top:12px">${rows()}</div>
+    <div class="modal-actions">
+      ${data.trash.length?'<button type="button" class="danger" id="emptyTrashBtn">Papierkorb leeren</button>':'<span></span>'}
+      <div class="right-actions"><button type="button" class="subbtn" id="closeTrashBtn">Schließen</button></div>
+    </div>`);
+  const bindTrashActions=()=>{
+    document.querySelectorAll('[data-restore-id]').forEach(btn=>{
+      btn.onclick=()=>{
+        let id=btn.dataset.restoreId;
+        let found=data.trash.find(x=>x.id===id);
+        if(found){
+          let {deletedAt,...clean}=found;
+          data.events.push(clean);
+          data.trash=data.trash.filter(x=>x.id!==id);
+          save();
+          render();
+          openTrashModal();
+          showNotice('Termin wiederhergestellt.');
+        }
+      };
+    });
+    document.querySelectorAll('[data-purge-id]').forEach(btn=>{
+      btn.onclick=()=>{
+        let id=btn.dataset.purgeId;
+        data.trash=data.trash.filter(x=>x.id!==id);
+        save();
+        openTrashModal();
+        showNotice('Endgültig gelöscht.');
+      };
+    });
+    let emptyBtn=document.getElementById('emptyTrashBtn');
+    if(emptyBtn){
+      emptyBtn.onclick=()=>{
+        data.trash=[];
+        save();
+        openTrashModal();
+        showNotice('Papierkorb geleert.');
+      };
+    }
+    let closeBtn=document.getElementById('closeTrashBtn');
+    if(closeBtn)closeBtn.onclick=closeModal;
+  };
+  bindTrashActions();
+}
+
+function exportBackupJSON(){
+  ensureTrash();
+  let payload={
+    app:'ORBIT Calendar',
+    version:'1.2.0',
+    exportedAt:new Date().toISOString(),
+    events:Array.isArray(data.events)?data.events:[],
+    trash:Array.isArray(data.trash)?data.trash:[],
+    theme:data.theme||'dark',
+    selected:selected||dateISO(new Date())
+  };
+  let blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'});
+  let url=URL.createObjectURL(blob);
+  let a=document.createElement('a');
+  let stamp=fmtDMY(new Date()).replace(/\./g,'-');
+  a.href=url;
+  a.download=`orbit-calendar-backup-${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+  showNotice('Backup (JSON) heruntergeladen.');
+}
+
+function openBackupModal(){
+  ensureTrash();
+  let evCount=(data.events||[]).length;
+  let trCount=(data.trash||[]).length;
+  modal(`<h2>Backup & Daten</h2>
+    <div class="detail-meta">Aktuell gespeichert: ${evCount} Termine · ${trCount} im Papierkorb</div>
+    <div class="day-list" style="margin-top:14px">
+      <button type="button" class="primary" id="doExportJson" style="padding:11px 14px;border-radius:10px">Backup als JSON herunterladen</button>
+      <label class="field" style="margin-top:6px">
+        <span style="font-size:11px;color:var(--muted);letter-spacing:.06em">BACKUP WIEDERHERSTELLEN (JSON-DATEI)</span>
+        <input type="file" id="importJsonFile" accept=".json,application/json">
+      </label>
+      <div class="field" style="margin-top:2px">
+        <label style="font-size:12px;color:var(--text)"><input type="checkbox" id="importMergeMode" checked style="width:auto"> Mit vorhandenen Terminen zusammenführen (statt komplett ersetzen)</label>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <span></span>
+      <div class="right-actions"><button type="button" class="subbtn" id="closeBackupBtn">Schließen</button></div>
+    </div>`);
+  document.getElementById('doExportJson').onclick=exportBackupJSON;
+  document.getElementById('closeBackupBtn').onclick=closeModal;
+  document.getElementById('importJsonFile').onchange=ev=>{
+    let file=ev.target.files&&ev.target.files[0];
+    if(!file)return;
+    let merge=document.getElementById('importMergeMode').checked;
+    let reader=new FileReader();
+    reader.onload=()=>{
+      try{
+        let parsed=JSON.parse(String(reader.result||''));
+        let incomingEvents=Array.isArray(parsed.events)?parsed.events:(Array.isArray(parsed)?parsed:null);
+        if(!incomingEvents){showNotice('Ungültige Backup-Datei.');return}
+        let incomingTrash=Array.isArray(parsed.trash)?parsed.trash:[];
+        if(merge){
+          let existingIds=new Set((data.events||[]).map(x=>x.id));
+          let added=0;
+          incomingEvents.forEach(item=>{
+            if(!item||!item.title||!item.date)return;
+            let copy={...item};
+            if(existingIds.has(copy.id))copy.id=uid();
+            existingIds.add(copy.id);
+            data.events.push(copy);
+            added++;
+          });
+          let existingTrashIds=new Set((data.trash||[]).map(x=>x.id));
+          incomingTrash.forEach(item=>{
+            if(!item||!item.id)return;
+            if(!existingTrashIds.has(item.id)){
+              data.trash.push(item);
+              existingTrashIds.add(item.id);
+            }
+          });
+          if(parsed.theme==='light'||parsed.theme==='dark')data.theme=parsed.theme;
+          save();
+          render();
+          closeModal();
+          showNotice(`${added} Termine importiert und zusammengeführt.`);
+        }else{
+          data.events=incomingEvents.filter(item=>item&&item.title&&item.date);
+          data.trash=incomingTrash;
+          if(parsed.theme==='light'||parsed.theme==='dark')data.theme=parsed.theme;
+          save();
+          render();
+          closeModal();
+          showNotice('Backup vollständig wiederhergestellt.');
+        }
+      }catch{
+        showNotice('JSON konnte nicht gelesen werden.');
+      }
+    };
+    reader.readAsText(file);
+  };
+}
+
+const trashBtnEl=document.getElementById('trashBtn');
+if(trashBtnEl)trashBtnEl.onclick=openTrashModal;
+const backupBtnEl=document.getElementById('backupBtn');
+if(backupBtnEl)backupBtnEl.onclick=openBackupModal;
+
+render();
         let updated=data.events.find(x=>x.id===d.eObj.id);
         if(updated)quickTimeShift(updated);
       };
