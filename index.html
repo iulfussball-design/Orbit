@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.2.24</title>
+<title>ORBIT Calendar · V1.2.25</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -186,6 +186,114 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 .subbtn.today-pulse{animation:todayBtnPulse 320ms cubic-bezier(.2,.85,.25,1)}
 .daynum.today,.colhead.today strong{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 32%,transparent)}
 
+
+:root{
+  --font-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --font-serif:ui-serif,Georgia,Cambria,"Times New Roman",Times,serif;
+  --radius-shell:16px;
+  --radius-card:11px;
+  --radius-ctrl:9px;
+}
+body{font-family:var(--font-sans);font-size:14.5px;line-height:1.42;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.brand{font-family:var(--font-serif);font-weight:600;letter-spacing:.18em;font-size:19px}
+.brand small{font-family:var(--font-sans);font-size:9.5px;letter-spacing:.2em;font-weight:600}
+.date-heading h1{font-family:var(--font-serif);font-size:clamp(22px,3.4vw,30px);line-height:1.12;letter-spacing:-.01em;font-weight:500}
+.app{padding:env(safe-area-inset-top) 14px calc(18px + env(safe-area-inset-bottom))}
+header{height:64px;gap:8px}
+main{padding-top:16px}
+.toolbar{margin-bottom:12px;gap:10px}
+.calendar-shell{border-radius:var(--radius-shell)}
+.weekday{padding:9px 3px;font-size:10.5px;font-weight:700;letter-spacing:.08em}
+.daycell{min-height:98px;padding:6px;border-radius:0}
+.daynum{width:26px;height:26px;font-size:12.5px;font-weight:600;margin-bottom:4px}
+.event-chip{padding:3.5px 6px;margin:2.5px 0;border-radius:6px;font-size:11px;gap:4px}
+.chip-time{font-size:11px;font-weight:750;font-variant-numeric:tabular-nums}
+.chip-title{font-size:11px;font-weight:550}
+.chip-allday{font-size:8.5px;font-weight:750;letter-spacing:.04em}
+.weekview .colhead{height:48px;padding:4px 3px}
+.weekview .colhead span{font-size:9.5px;font-weight:650;letter-spacing:.04em}
+.weekview .colhead strong{font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
+.time-label,.day-time{font-size:10px;font-weight:600;font-variant-numeric:tabular-nums}
+.eventblock{border-radius:7px;padding:4px 6px}
+.week-ev-time{font-size:11px;font-weight:750;font-variant-numeric:tabular-nums}
+.week-ev-title{font-size:10.5px;font-weight:550}
+.dayview .eventblock b{font-size:12px;font-weight:650}
+.dayview .eventblock small{font-size:11px;font-variant-numeric:tabular-nums}
+.all-day-row{padding:6px 10px;gap:6px}
+.all-day-label{font-size:9.5px;font-weight:750;letter-spacing:.08em}
+.all-day-pill{padding:4px 8px;border-radius:6px;font-size:11px;font-weight:600}
+
+/* Custom & preset color picker polish */
+.custom-picker-wrap{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:5px 9px;cursor:pointer;transition:border-color .14s,transform .12s}
+.custom-picker-wrap:hover{border-color:var(--accent)}
+.custom-picker-wrap input[type="color"]{position:relative;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer;overflow:hidden}
+.custom-picker-wrap input[type="color"]::-webkit-color-swatch-wrapper{padding:0}
+.custom-picker-wrap input[type="color"]::-webkit-color-swatch{border:1.5px solid color-mix(in srgb,var(--text) 35%,transparent);border-radius:50%}
+.custom-picker-label{font-size:11.5px;font-weight:650;color:var(--text)}
+.custom-picker-hex{font-size:11px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;text-transform:uppercase}
+.swatch{width:26px;height:26px;border-radius:50%;border:2px solid color-mix(in srgb,var(--text) 16%,transparent);transition:transform .12s,box-shadow .12s}
+.swatch:hover{transform:scale(1.08)}
+.swatch.active{outline:2px solid var(--accent);outline-offset:2px;transform:scale(1.06)}
+
+/* Compact small-screen alignment (<650px and <=400px) */
+@media(max-width:650px){
+  .app{padding-left:8px;padding-right:8px;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  header{height:auto;min-height:54px;padding:6px 0;gap:4px}
+  .brand{font-size:14px;letter-spacing:.12em;line-height:1.1}
+  .brand small{font-size:8px;letter-spacing:.14em;margin-top:0}
+  .header-actions{gap:3px}
+  .header-actions .controls{gap:3px}
+  .header-actions .subbtn{padding:4px 6px;font-size:10.5px;border-radius:7px}
+  .header-actions .seg{padding:1.5px;border-radius:8px}
+  .header-actions .viewbtn{padding:4px 5.5px;font-size:10.5px;border-radius:6.5px}
+  .header-actions .iconbtn{width:26px;height:26px;font-size:13px;border-radius:7px}
+  main{padding-top:11px}
+  .toolbar{margin-bottom:9px;gap:6px}
+  .date-heading{gap:7px;min-width:0;flex:1}
+  .date-heading h1{font-size:19px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .kw-badge{font-size:9px;padding:1.5px 5.5px}
+  .weekday{padding:7px 1px;font-size:8.5px;letter-spacing:.04em}
+  .daycell{min-height:76px;padding:4px 2.5px}
+  .daynum{width:22px;height:22px;font-size:11px;margin-bottom:3px}
+  .month-kw-pill{font-size:8px;padding:1px 3.5px}
+  .event-chip{padding:2.5px 4px;margin:2px 0;border-radius:5px;gap:3px}
+  .chip-time{font-size:9.5px}
+  .chip-title{font-size:9.5px}
+  .chip-allday{font-size:7.5px}
+  .more{font-size:8.5px;padding:1px 3px}
+  .weekview{grid-template-columns:32px repeat(7,minmax(0,1fr));max-height:74vh}
+  .weekview .colhead{height:44px;padding:3px 1px}
+  .weekview .colhead span{font-size:7.5px}
+  .weekview .colhead strong{font-size:11.5px}
+  .weekview .colhead.today strong{width:21px;height:21px;font-size:11px}
+  .col-allday-tag{font-size:8.5px;padding:2px 3px}
+  .weekview .time-label{font-size:8px;padding:0 2px}
+  .weekview .eventblock{padding:2.5px 2px;border-radius:5px}
+  .week-ev-time{font-size:9px}
+  .week-ev-title{font-size:8.5px}
+  .dayview{grid-template-columns:40px 1fr;max-height:74vh}
+  .day-time{font-size:8.5px;padding-right:5px}
+  .all-day-row{padding:5px 7px;gap:4px}
+  .all-day-label{font-size:8.5px}
+  .all-day-pill{padding:3px 6px;font-size:10px}
+  .modal{padding:14px;border-radius:15px}
+  .modal h2{font-size:21px;margin-bottom:12px}
+  .form-section{padding:10px;border-radius:12px;gap:8px}
+  .formgrid{gap:9px}
+  .field input,.field textarea,.field select{padding:8px 9px;font-size:13.5px}
+  .list-event{padding:7.5px 8px;gap:8px;border-radius:8px}
+  .list-event-time{font-size:12px}
+  .list-event-title{font-size:12.5px}
+  .detail-time-hero{font-size:17px}
+}
+@media(max-width:380px){
+  .brand small{display:none}
+  .date-heading h1{font-size:17px}
+  .header-actions .subbtn{padding:3.5px 5px;font-size:10px}
+  .header-actions .viewbtn{padding:3.5px 4.5px;font-size:10px}
+  .header-actions .iconbtn{width:24px;height:24px;font-size:12px}
+}
+
 </style>
 </head>
 <body>
@@ -226,7 +334,7 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 (()=> {
 'use strict';
 const KEY='orbit_calendar_v1';
-const palette=['#315b46','#8b4548','#a88a52','#526b83','#78658a','#9a6849','#668078','#a46d83','#68717b','#b0a18a'];
+const palette=['#2f6f5e','#3b6e9c','#5b5ea6','#7a5696','#9e476a','#b55249','#b87333','#9c8538','#4b7c44','#3d7a8a','#6c757d','#495057','#2b5876','#8c583a'];
 const defaults={events:[],trash:[],theme:'dark',selected:dateISO(new Date()),defaultDuration:60,defaultColor:palette[0],gridStartHour:6,gridEndHour:23};
 let data=load(),view='month',cursor=new Date(),selected=dateISO(new Date());
 data.selected=selected;
@@ -235,6 +343,16 @@ function parseDate(s){const [y,m,d]=s.split('-').map(Number);return new Date(y,m
 function load(){try{return {...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{return {...defaults}}}
 function save(){localStorage.setItem(KEY,JSON.stringify(data))}
 function uid(){return 'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function contrastTextColor(hex){
+  if(!hex||typeof hex!=='string')return'var(--text)';
+  let m=hex.trim().match(/^#?([0-9a-fA-F]{6})$/);
+  if(!m)return'var(--text)';
+  let n=parseInt(m[1],16);
+  let r=(n>>16)&255,g=(n>>8)&255,b=n&255;
+  let lum=(0.2126*(r/255)+0.7152*(g/255)+0.0722*(b/255));
+  return lum>0.52?'#1c201e':'#f7f5ef';
+}
+
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function sameDay(a,b){return dateISO(a)===dateISO(b)}
 function addDays(d,n){let x=new Date(d);x.setDate(x.getDate()+n);return x}
@@ -1493,11 +1611,11 @@ modal(`<h2>${headingTxt}</h2><form id="eventForm" style="display:flex;flex-direc
       <div class="field full"><label>TITEL</label><input name="title" id="eventTitleInput" autocomplete="off" required maxlength="100" placeholder="Was steht an? (z. B. Training)" value="${esc(e.title)}"><div class="suggest-row hidden" id="titleSuggestions"></div></div>
       <div class="field"><label id="dateLabelStart">${e.allDay?'VON (DATUM)':'DATUM'}</label><input type="date" name="date" id="eventDateStart" required value="${e.date}"></div>
       <div class="field ${e.allDay?'':'hidden'}" id="endDateField"><label>BIS (DATUM)</label><input type="date" name="endDate" id="eventDateEnd" value="${initEnd}"></div>
-      <div class="field ${e.allDay?'hidden':''}" id="colorField"><label>FARBE</label><button type="button" class="subbtn color-toggle" id="toggleColors"><span class="color-preview" id="colorPreview" style="--chosen-color:${e.color}"></span><span id="colorToggleText">Farbe ändern</span><span aria-hidden="true">⌄</span></button><div class="swatches color-options hidden" id="colorOptions">${palette.map(c=>`<button type="button" class="swatch ${c===e.color?'active':''}" data-color="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}<input type="color" id="customColor" value="${e.color}" title="Eigene Farbe" style="width:40px;height:32px;padding:2px"></div><input type="hidden" name="color" value="${e.color}"></div>
+      <div class="field ${e.allDay?'hidden':''}" id="colorField"><label>FARBE</label><button type="button" class="subbtn color-toggle" id="toggleColors"><span class="color-preview" id="colorPreview" style="--chosen-color:${e.color}"></span><span id="colorToggleText">Farbe ändern</span><span aria-hidden="true">⌄</span></button><div class="swatches color-options hidden" id="colorOptions">${palette.map(c=>`<button type="button" class="swatch ${c===e.color?'active':''}" data-color="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}<label class="custom-picker-wrap" title="Eigene Farbe wählen"><input type="color" id="customColor" value="${e.color}" aria-label="Eigene Farbe"><span class="custom-picker-label">Eigene</span><span class="custom-picker-hex" id="customColorHex">${esc(e.color)}</span></label></div><input type="hidden" name="color" value="${e.color}"></div>
       <div class="field ${e.allDay?'hidden':''}" id="startWheelField"><label>BEGINN</label><div id="startWheel"></div></div>
       <div class="field ${e.allDay?'hidden':''}" id="endWheelField"><label>ENDE</label><div id="endWheel"></div></div>
       <div class="field ${e.allDay?'full':''}" id="allDayCheckField"><label><input type="checkbox" name="allDay" ${e.allDay?'checked':''} style="width:auto"> Ganztägiger Termin (mehrere Tage möglich)</label></div>
-      <div class="field full ${e.allDay?'':'hidden'}" id="allDayColorField"><label>FARBE</label><button type="button" class="subbtn color-toggle" id="toggleColorsAD"><span class="color-preview" id="colorPreviewAD" style="--chosen-color:${e.color}"></span><span id="colorToggleTextAD">Farbe ändern</span><span aria-hidden="true">⌄</span></button><div class="swatches color-options hidden" id="colorOptionsAD">${palette.map(c=>`<button type="button" class="swatch ${c===e.color?'active':''}" data-color="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}<input type="color" id="customColorAD" value="${e.color}" title="Eigene Farbe" style="width:40px;height:32px;padding:2px"></div></div>
+      <div class="field full ${e.allDay?'':'hidden'}" id="allDayColorField"><label>FARBE</label><button type="button" class="subbtn color-toggle" id="toggleColorsAD"><span class="color-preview" id="colorPreviewAD" style="--chosen-color:${e.color}"></span><span id="colorToggleTextAD">Farbe ändern</span><span aria-hidden="true">⌄</span></button><div class="swatches color-options hidden" id="colorOptionsAD">${palette.map(c=>`<button type="button" class="swatch ${c===e.color?'active':''}" data-color="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}<label class="custom-picker-wrap" title="Eigene Farbe wählen"><input type="color" id="customColorAD" value="${e.color}" aria-label="Eigene Farbe"><span class="custom-picker-label">Eigene</span><span class="custom-picker-hex" id="customColorHexAD">${esc(e.color)}</span></label></div></div>
     </div>
   </div>
 
@@ -1560,9 +1678,11 @@ locationInput.addEventListener('input',updateMapsLink);updateMapsLink();
 
 function setColor(c){
   form.elements.color.value=c;
-  form.querySelectorAll('[data-color]').forEach(b=>b.classList.toggle('active',b.dataset.color===c));
+  form.querySelectorAll('[data-color]').forEach(b=>b.classList.toggle('active',b.dataset.color.toLowerCase()===c.toLowerCase()));
   let cc=document.getElementById('customColor');if(cc)cc.value=c;
   let ccAD=document.getElementById('customColorAD');if(ccAD)ccAD.value=c;
+  let ch=document.getElementById('customColorHex');if(ch)ch.textContent=c.toUpperCase();
+  let chAD=document.getElementById('customColorHexAD');if(chAD)chAD.textContent=c.toUpperCase();
   let cp=document.getElementById('colorPreview');if(cp)cp.style.setProperty('--chosen-color',c);
   let cpAD=document.getElementById('colorPreviewAD');if(cpAD)cpAD.style.setProperty('--chosen-color',c);
 }
@@ -2160,7 +2280,7 @@ function openDefaultsModal(){
         <div class="form-section-title">Standardfarbe</div>
         <div class="swatches" id="defColorSwatches">
           ${palette.map(c=>`<button type="button" class="swatch ${c.toLowerCase()===curCol.toLowerCase()?'active':''}" data-defcolor="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}
-          <input type="color" id="defCustomColor" value="${curCol}" title="Eigene Farbe" style="width:40px;height:32px;padding:2px">
+          <label class="custom-picker-wrap" title="Eigene Farbe wählen"><input type="color" id="defCustomColor" value="${curCol}" aria-label="Eigene Farbe"><span class="custom-picker-label">Eigene</span><span class="custom-picker-hex" id="defCustomColorHex">${esc(curCol)}</span></label>
         </div>
         <input type="hidden" id="defColorVal" value="${curCol}">
       </div>
@@ -2191,9 +2311,11 @@ function openDefaultsModal(){
 
   let defColorVal=document.getElementById('defColorVal');
   let defCustomColor=document.getElementById('defCustomColor');
+  let defCustomColorHex=document.getElementById('defCustomColorHex');
   let setDefColor=(c)=>{
     defColorVal.value=c;
     if(defCustomColor)defCustomColor.value=c;
+    if(defCustomColorHex)defCustomColorHex.textContent=c.toUpperCase();
     document.querySelectorAll('[data-defcolor]').forEach(b=>{
       b.classList.toggle('active',b.dataset.defcolor.toLowerCase()===c.toLowerCase());
     });
