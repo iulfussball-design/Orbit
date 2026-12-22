@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.2.11</title>
+<title>ORBIT Calendar · V1.2.12</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -148,6 +148,11 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 .trash-row-date{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .trash-row-title{font-size:14px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
 .trash-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+
+.eventblock.duplicating-ev{opacity:.96;z-index:13;box-shadow:0 0 0 3px var(--accent),0 0 20px var(--accent),0 14px 30px #0009;outline:2px dashed var(--accent);transform:scale(1.03);cursor:grabbing}
+.dup-banner{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:var(--accent);color:#242722;font-size:12.5px;font-weight:750;padding:7px 14px;border-radius:999px;z-index:42;box-shadow:0 8px 24px #0006;display:flex;align-items:center;gap:10px;max-width:94vw;white-space:nowrap}
+.dup-banner button{border:0;background:#24272222;color:#242722;font-weight:750;padding:2px 8px;border-radius:999px;font-size:11.5px}
+
 </style>
 </head>
 <body>
@@ -309,6 +314,208 @@ function undoLast(){
   render();
   showNotice(`Rückgängig gemacht: ${snap.label}`);
 }
+
+let pendingDup=null;
+
+function startDuplicatePlacement(srcEvent){
+  if(!srcEvent)return;
+  if(srcEvent.allDay){
+    let nextDate=dateISO(addDays(parseDate(srcEvent.date),1));
+    let span=eventSpanDays(srcEvent);
+    let copy={
+      ...srcEvent,
+      id:uid(),
+      date:nextDate,
+      endDate:dateISO(addDays(parseDate(nextDate),span)),
+      reminders:Array.isArray(srcEvent.reminders)?[...srcEvent.reminders]:undefined
+    };
+    pushUndo(`Termin „${copy.title}“ dupliziert`);
+    data.events.push(copy);
+    selected=copy.date;
+    cursor=parseDate(copy.date);
+    save();
+    render();
+    showNotice(`Duplikat auf ${fmtDMY(copy.date)} angelegt.`);
+    return;
+  }
+  let origStart=timeMin(srcEvent.start);
+  let origEnd=timeMin(srcEvent.end);
+  let dur=Math.max(15,origEnd-origStart);
+  let startM=Math.min(24*60-dur,origStart+30);
+  if(startM<0)startM=0;
+  let endM=startM+dur;
+  let copy={
+    ...srcEvent,
+    id:uid(),
+    date:srcEvent.date,
+    endDate:srcEvent.date,
+    start:minToTime(startM),
+    end:minToTime(endM),
+    reminders:Array.isArray(srcEvent.reminders)?[...srcEvent.reminders]:undefined
+  };
+  data.events.push(copy);
+  if(view!=='week'&&view!=='day'){
+    view='week';
+  }
+  cursor=parseDate(copy.date);
+  selected=copy.date;
+  pendingDup={
+    id:copy.id,
+    title:copy.title,
+    dur:dur,
+    targetDate:copy.date,
+    startM:startM,
+    endM:endM,
+    committed:false
+  };
+  render();
+  activatePendingDupDrag();
+}
+
+function commitPendingDup(){
+  if(!pendingDup||pendingDup.committed)return;
+  pendingDup.committed=true;
+  let item=data.events.find(x=>x.id===pendingDup.id);
+  pendingDup=null;
+  let banner=document.getElementById('dupBanner');
+  if(banner)banner.remove();
+  if(item){
+    pushUndo(`Termin „${item.title}“ dupliziert`);
+    selected=item.date;
+    cursor=parseDate(item.date);
+    save();
+    render();
+    showNotice(`„${item.title}“ dupliziert (${fmtDMY(item.date)}, ${item.start}–${item.end}).`);
+  }
+}
+
+function cancelPendingDup(){
+  if(!pendingDup)return;
+  let id=pendingDup.id;
+  pendingDup=null;
+  let banner=document.getElementById('dupBanner');
+  if(banner)banner.remove();
+  data.events=data.events.filter(x=>x.id!==id);
+  render();
+}
+
+function activatePendingDupDrag(){
+  if(!pendingDup)return;
+  let el=document.querySelector(`.eventblock[data-event="${pendingDup.id}"]`);
+  if(!el)return;
+  let scroller=el.closest('.weekview')||el.closest('.dayview');
+  let timesEl=view==='day'?document.querySelector('.day-times .day-time'):document.querySelector('.weekview .time-label');
+  let minHour=timesEl?parseInt(timesEl.textContent,10):6;
+  if(!Number.isFinite(minHour))minHour=6;
+  if(scroller)scroller.classList.add('dragging-lock');
+  el.classList.add('duplicating-ev');
+  el.style.left='4px';
+  el.style.width='calc(100% - 8px)';
+
+  let banner=document.getElementById('dupBanner');
+  if(!banner){
+    banner=document.createElement('div');
+    banner.id='dupBanner';
+    banner.className='dup-banner';
+    document.body.appendChild(banner);
+  }
+  const updateBanner=()=>{
+    if(!pendingDup||!banner)return;
+    let dObj=parseDate(pendingDup.targetDate);
+    let dStr=fmt(dObj,{weekday:'short',day:'numeric',month:'short'});
+    banner.innerHTML=`<span>${esc(dStr)} · ${minToTime(pendingDup.startM)}–${minToTime(pendingDup.endM)}</span><button type="button" id="dupConfirmBtn">Fertig</button><button type="button" id="dupCancelBtn">Abbrechen</button>`;
+    let cBtn=document.getElementById('dupConfirmBtn');
+    let xBtn=document.getElementById('dupCancelBtn');
+    if(cBtn)cBtn.onclick=(ev)=>{ev.stopPropagation();cleanupDupListeners();commitPendingDup()};
+    if(xBtn)xBtn.onclick=(ev)=>{ev.stopPropagation();cleanupDupListeners();cancelPendingDup()};
+  };
+  updateBanner();
+
+  const applyPosFromClient=(clientX,clientY)=>{
+    if(!pendingDup)return;
+    let colEl=el.closest('.daycolumn')||el.closest('.day-canvas');
+    if(view==='week'){
+      let cols=[...document.querySelectorAll('.weekview .daycolumn')];
+      let hit=cols.find(c=>{let r=c.getBoundingClientRect();return clientX>=r.left&&clientX<=r.right});
+      if(hit&&hit.dataset.date){
+        pendingDup.targetDate=hit.dataset.date;
+        if(el.parentElement!==hit)hit.appendChild(el);
+        colEl=hit;
+      }
+    }
+    if(colEl){
+      let rect=colEl.getBoundingClientRect();
+      let relY=clientY-rect.top;
+      let rawStart=minHour*60+relY-pendingDup.dur/2;
+      let snappedStart=Math.round(rawStart/15)*15;
+      snappedStart=Math.max(0,Math.min(24*60-pendingDup.dur,snappedStart));
+      pendingDup.startM=snappedStart;
+      pendingDup.endM=snappedStart+pendingDup.dur;
+      el.style.top=(snappedStart-minHour*60)+'px';
+      let item=data.events.find(x=>x.id===pendingDup.id);
+      if(item){
+        item.date=pendingDup.targetDate;
+        item.endDate=pendingDup.targetDate;
+        item.start=minToTime(snappedStart);
+        item.end=minToTime(snappedStart+pendingDup.dur);
+      }
+      let wt=el.querySelector('.week-ev-time');
+      if(wt)wt.textContent=`${minToTime(snappedStart)}–${minToTime(snappedStart+pendingDup.dur)}`;
+      let sm=el.querySelector('small');
+      if(sm)sm.textContent=`${minToTime(snappedStart)}–${minToTime(snappedStart+pendingDup.dur)}`;
+    }
+    updateBanner();
+  };
+
+  let isPointerDown=false;
+  const onTM=ev=>{
+    if(!pendingDup||ev.touches.length!==1)return;
+    if(ev.cancelable)ev.preventDefault();
+    applyPosFromClient(ev.touches[0].clientX,ev.touches[0].clientY);
+  };
+  const onTE=()=>{
+    if(!pendingDup)return;
+    cleanupDupListeners();
+    commitPendingDup();
+  };
+  const onMM=ev=>{
+    if(!pendingDup||!isPointerDown)return;
+    applyPosFromClient(ev.clientX,ev.clientY);
+  };
+  const onMU=()=>{
+    if(!pendingDup||!isPointerDown)return;
+    isPointerDown=false;
+    cleanupDupListeners();
+    commitPendingDup();
+  };
+  const onElTouchStart=ev=>{
+    if(!pendingDup||ev.touches.length!==1)return;
+    applyPosFromClient(ev.touches[0].clientX,ev.touches[0].clientY);
+  };
+  const onElMouseDown=ev=>{
+    if(!pendingDup||ev.button!==0)return;
+    isPointerDown=true;
+    applyPosFromClient(ev.clientX,ev.clientY);
+  };
+  function cleanupDupListeners(){
+    window.removeEventListener('touchmove',onTM);
+    window.removeEventListener('touchend',onTE);
+    window.removeEventListener('touchcancel',onTE);
+    window.removeEventListener('mousemove',onMM);
+    window.removeEventListener('mouseup',onMU);
+    el.removeEventListener('touchstart',onElTouchStart);
+    el.removeEventListener('mousedown',onElMouseDown);
+    if(scroller)scroller.classList.remove('dragging-lock');
+  }
+  window.addEventListener('touchmove',onTM,{passive:false});
+  window.addEventListener('touchend',onTE,{passive:true});
+  window.addEventListener('touchcancel',onTE,{passive:true});
+  window.addEventListener('mousemove',onMM);
+  window.addEventListener('mouseup',onMU);
+  el.addEventListener('touchstart',onElTouchStart,{passive:true});
+  el.addEventListener('mousedown',onElMouseDown);
+}
+
 function render(){document.body.classList.toggle('light',data.theme==='light');document.getElementById('heading').textContent=titleText();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));let root=document.getElementById('calendar');root.innerHTML=`<div class="calendar-track">${view==='month'?monthView():view==='week'?weekView():dayView()}</div>`;wireEvents();syncUndoBtn()}
 function monthView(){
   let first=new Date(cursor.getFullYear(),cursor.getMonth(),1,12),start=startWeek(first);
@@ -1061,12 +1268,9 @@ form.onsubmit=ev=>{
 function detail(id){let e=data.events.find(x=>x.id===id);if(!e)return;modal(`<div style="height:5px;background:${e.color};border-radius:5px;margin-bottom:16px"></div><div class="detail-head"><h2>${esc(e.title)}</h2><button type="button" class="trash-btn" id="deleteDetail" aria-label="Termin in den Papierkorb verschieben" title="In den Papierkorb verschieben">🗑</button></div><div class="detail-time-hero">${e.allDay?(eventEndISO(e)!==e.date?`Ganztägig · ${fmt(eventDate(e),{day:'numeric',month:'short'})}–${fmt(parseDate(eventEndISO(e)),{day:'numeric',month:'short'})}`:'Ganztägig'):`${esc(e.start)} – ${esc(e.end)}`}</div><div class="detail-meta">${(()=>{let s=eventDate(e),en=parseDate(eventEndISO(e));if(e.allDay&&eventEndISO(e)!==e.date){return `${fmt(s,{weekday:'long',day:'numeric',month:'long',year:'numeric'})} – ${fmt(en,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}`}return fmt(s,{weekday:'long',day:'numeric',month:'long',year:'numeric'})})()}</div>
 <div class="detail-meta">🔔 ${(()=>{let list=eventReminders(e);if(!list.length)return'Keine Erinnerung';return'Erinnerungen: '+list.map(fmtReminder).join(', ')})()}</div>${e.location?`<div class="detail-meta">⌖ ${esc(e.location)} <a class="maps-link" style="margin-left:8px;padding:5px 8px" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.location)}" target="_blank" rel="noopener noreferrer">Maps öffnen</a></div>`:''}${e.note?`<div class="detail-note">${esc(e.note)}</div>`:''}<div class="modal-actions"><div class="right-actions"><button type="button" class="subbtn" id="duplicateDetail">Duplizieren</button><button class="primary" id="editDetail">Bearbeiten</button></div></div>`);document.getElementById('editDetail').onclick=()=>eventForm(e);
 document.getElementById('duplicateDetail').onclick=()=>{
-  let copy={
-    ...e,
-    id:uid(),
-    reminders:Array.isArray(e.reminders)?[...e.reminders]:undefined
-  };
-  eventForm(copy,{isDuplicate:true});
+  let srcCopy={...e};
+  closeModal();
+  startDuplicatePlacement(srcCopy);
 };document.getElementById('deleteDetail').onclick=()=>{pushUndo(`Termin „${e.title}“ gelöscht`);data.events=data.events.filter(x=>x.id!==e.id);data.trash.push({...e,deletedAt:Date.now()});save();closeModal();render()}}
 function dayListBody(d){let items=visibleEvents(d).sort(sortEvents);return `<div class="day-list">${items.length?items.map(e=>`<div class="event-row"><button class="list-event" data-id="${e.id}"><span class="dot" style="--event-color:${e.color}"></span><span class="list-event-main"><span class="list-event-time">${e.allDay?'Ganztägig':`${esc(e.start)} – ${esc(e.end)}`}</span><span class="list-event-title">${esc(e.title)}</span></span></button><button class="trash-btn" data-delete-id="${e.id}" aria-label="Termin in den Papierkorb verschieben" title="In den Papierkorb verschieben">🗑</button></div>`).join(''):'<div class="empty">Keine Termine an diesem Tag.</div>'}</div>`}
 function wireDayListItems(getDate){document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>detail(b.dataset.id));document.querySelectorAll('[data-delete-id]').forEach(b=>b.onclick=()=>{let x=data.events.find(e=>e.id===b.dataset.deleteId);if(x){pushUndo(`Termin „${x.title}“ gelöscht`);data.events=data.events.filter(e=>e.id!==x.id);data.trash.push({...x,deletedAt:Date.now()});save();let cur=getDate();let tr=document.getElementById('dayListTrack');if(tr){tr.innerHTML=dayListBody(parseDate(cur));wireDayListItems(getDate)}render()}})}
