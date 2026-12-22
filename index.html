@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.1.25</title>
+<title>ORBIT Calendar · V1.1.26</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -176,7 +176,24 @@ function fmtReminder(r){
 
 function timeMin(t){if(!t)return 0;let [h,m]=t.split(':').map(Number);return h*60+m}
 function eventDate(e){return parseDate(e.date)}
-function visibleEvents(date){return data.events.filter(e=>e.date===dateISO(date))}
+function eventEndISO(e){
+  let s=e.date;
+  let en=(e.endDate&&e.endDate>=s)?e.endDate:s;
+  return en;
+}
+function eventSpanDays(e){
+  let s=parseDate(e.date),en=parseDate(eventEndISO(e));
+  let diff=Math.round((en-s)/(1000*60*60*24));
+  return Math.max(0,diff);
+}
+function visibleEvents(date){
+  let iso=dateISO(date);
+  return data.events.filter(e=>{
+    let en=eventEndISO(e);
+    return e.date<=iso&&iso<=en;
+  });
+}
+
 function sortEvents(a,b){return (a.allDay===b.allDay?(a.allDay?0:timeMin(a.start)-timeMin(b.start)):a.allDay?-1:1)}
 function titleText(){if(view==='month')return fmt(cursor,{month:'long',year:'numeric'});if(view==='week'){let s=startWeek(cursor),e=addDays(s,6);return `${fmt(s,{day:'numeric',month:'short'})} – ${fmt(e,{day:'numeric',month:'short',year:'numeric'})}`}return fmt(cursor,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
 function render(){document.body.classList.toggle('light',data.theme==='light');document.getElementById('heading').textContent=titleText();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));let root=document.getElementById('calendar');root.innerHTML=`<div class="calendar-track">${view==='month'?monthView():view==='week'?weekView():dayView()}</div>`;wireEvents()}
@@ -539,12 +556,17 @@ function newEvent(date=selected,startDefault=null,endDefault=null){
   }
   eventForm({id:null,title:'',date,start:sVal,end:eVal,allDay:false,color:palette[0],location:'',note:'',reminder:15})
 }
-function eventForm(e){modal(`<h2>${e.id?'Termin bearbeiten':'Neuer Termin'}</h2><form id="eventForm"><div class="formgrid">
-<div class="field full"><label>TITEL</label><input name="title" id="eventTitleInput" autocomplete="off" required maxlength="100" placeholder="Was steht an?" value="${esc(e.title)}"><div class="suggest-row hidden" id="titleSuggestions"></div></div>
-<div class="field"><label>DATUM</label><input type="date" name="date" required value="${e.date}"></div>
-<div class="field"><label>FARBE</label><button type="button" class="subbtn color-toggle" id="toggleColors"><span class="color-preview" id="colorPreview" style="--chosen-color:${e.color}"></span><span id="colorToggleText">Farbe ändern</span><span aria-hidden="true">⌄</span></button><div class="swatches color-options hidden" id="colorOptions">${palette.map(c=>`<button type="button" class="swatch ${c===e.color?'active':''}" data-color="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}<input type="color" id="customColor" value="${e.color}" title="Eigene Farbe" style="width:40px;height:32px;padding:2px"></div><input type="hidden" name="color" value="${e.color}"></div>
-<div class="field"><label>BEGINN</label><div id="startWheel"></div></div><div class="field"><label>ENDE</label><div id="endWheel"></div></div>
-<div class="field"><label><input type="checkbox" name="allDay" ${e.allDay?'checked':''} style="width:auto"> Ganztägiger Termin</label></div>
+function eventForm(e){
+let initEnd=eventEndISO(e);
+modal(`<h2>${e.id?'Termin bearbeiten':'Neuer Termin'}</h2><form id="eventForm"><div class="formgrid">
+<div class="field full"><label>TITEL</label><input name="title" id="eventTitleInput" autocomplete="off" required maxlength="100" placeholder="Was steht an? (z. B. Ferien)" value="${esc(e.title)}"><div class="suggest-row hidden" id="titleSuggestions"></div></div>
+<div class="field"><label id="dateLabelStart">${e.allDay?'VON (DATUM)':'DATUM'}</label><input type="date" name="date" id="eventDateStart" required value="${e.date}"></div>
+<div class="field ${e.allDay?'':'hidden'}" id="endDateField"><label>BIS (DATUM)</label><input type="date" name="endDate" id="eventDateEnd" value="${initEnd}"></div>
+<div class="field ${e.allDay?'hidden':''}" id="colorField"><label>FARBE</label><button type="button" class="subbtn color-toggle" id="toggleColors"><span class="color-preview" id="colorPreview" style="--chosen-color:${e.color}"></span><span id="colorToggleText">Farbe ändern</span><span aria-hidden="true">⌄</span></button><div class="swatches color-options hidden" id="colorOptions">${palette.map(c=>`<button type="button" class="swatch ${c===e.color?'active':''}" data-color="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}<input type="color" id="customColor" value="${e.color}" title="Eigene Farbe" style="width:40px;height:32px;padding:2px"></div><input type="hidden" name="color" value="${e.color}"></div>
+<div class="field ${e.allDay?'hidden':''}" id="startWheelField"><label>BEGINN</label><div id="startWheel"></div></div>
+<div class="field ${e.allDay?'hidden':''}" id="endWheelField"><label>ENDE</label><div id="endWheel"></div></div>
+<div class="field ${e.allDay?'full':''}" id="allDayCheckField"><label><input type="checkbox" name="allDay" ${e.allDay?'checked':''} style="width:auto"> Ganztägiger Termin (mehrere Tage möglich)</label></div>
+<div class="field full ${e.allDay?'':'hidden'}" id="allDayColorField"><label>FARBE</label><button type="button" class="subbtn color-toggle" id="toggleColorsAD"><span class="color-preview" id="colorPreviewAD" style="--chosen-color:${e.color}"></span><span id="colorToggleTextAD">Farbe ändern</span><span aria-hidden="true">⌄</span></button><div class="swatches color-options hidden" id="colorOptionsAD">${palette.map(c=>`<button type="button" class="swatch ${c===e.color?'active':''}" data-color="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}<input type="color" id="customColorAD" value="${e.color}" title="Eigene Farbe" style="width:40px;height:32px;padding:2px"></div></div>
 <div class="field full"><label>ERINNERUNGEN (MEHRERE WÄHLBAR + EIGENE MINUTEN)</label>
 <div class="rem-multi" id="remPresets">${(()=>{
   let cur=eventReminders(e);
@@ -564,7 +586,27 @@ let form=document.getElementById('eventForm');
 let locationInput=document.getElementById('eventLocation'),mapsSearch=document.getElementById('mapsSearch');
 function updateMapsLink(){let query=locationInput.value.trim();mapsSearch.href=query?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(query):'https://www.google.com/maps/search/?api=1';mapsSearch.setAttribute('aria-disabled',query?'false':'true');mapsSearch.style.opacity=query?'1':'.55'}
 locationInput.addEventListener('input',updateMapsLink);updateMapsLink();
-let colorOptions=document.getElementById('colorOptions'),toggleColors=document.getElementById('toggleColors');toggleColors.onclick=()=>{colorOptions.classList.toggle('hidden');toggleColors.querySelector('span:last-child').textContent=colorOptions.classList.contains('hidden')?'⌄':'⌃'};form.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>setColor(b.dataset.color));document.getElementById('customColor').oninput=ev=>setColor(ev.target.value);function setColor(c){form.elements.color.value=c;form.querySelectorAll('[data-color]').forEach(b=>b.classList.toggle('active',b.dataset.color===c));document.getElementById('customColor').value=c;document.getElementById('colorPreview').style.setProperty('--chosen-color',c)}
+
+function setColor(c){
+  form.elements.color.value=c;
+  form.querySelectorAll('[data-color]').forEach(b=>b.classList.toggle('active',b.dataset.color===c));
+  let cc=document.getElementById('customColor');if(cc)cc.value=c;
+  let ccAD=document.getElementById('customColorAD');if(ccAD)ccAD.value=c;
+  let cp=document.getElementById('colorPreview');if(cp)cp.style.setProperty('--chosen-color',c);
+  let cpAD=document.getElementById('colorPreviewAD');if(cpAD)cpAD.style.setProperty('--chosen-color',c);
+}
+let colorOptions=document.getElementById('colorOptions'),toggleColors=document.getElementById('toggleColors');
+if(toggleColors&&colorOptions){
+  toggleColors.onclick=()=>{colorOptions.classList.toggle('hidden');toggleColors.querySelector('span:last-child').textContent=colorOptions.classList.contains('hidden')?'⌄':'⌃'};
+}
+let colorOptionsAD=document.getElementById('colorOptionsAD'),toggleColorsAD=document.getElementById('toggleColorsAD');
+if(toggleColorsAD&&colorOptionsAD){
+  toggleColorsAD.onclick=()=>{colorOptionsAD.classList.toggle('hidden');toggleColorsAD.querySelector('span:last-child').textContent=colorOptionsAD.classList.contains('hidden')?'⌄':'⌃'};
+}
+form.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>setColor(b.dataset.color));
+let customColorEl=document.getElementById('customColor');if(customColorEl)customColorEl.oninput=ev=>setColor(ev.target.value);
+let customColorADEl=document.getElementById('customColorAD');if(customColorADEl)customColorADEl.oninput=ev=>setColor(ev.target.value);
+
 let startWheel=createTimeWheel('startWheel',e.start);
 let endWheel=createTimeWheel('endWheel',e.end);
 form.querySelectorAll('.rem-chip input').forEach(cb=>{
@@ -583,7 +625,46 @@ function applyReminderSelection(evObj){
   let extra=list.find(x=>!presets.includes(x));
   customInput.value=extra??'';
 }
-form.elements.allDay.onchange=()=>{let dis=form.elements.allDay.checked;startWheel.setDisabled(dis);endWheel.setDisabled(dis)};
+
+let startDateInp=document.getElementById('eventDateStart');
+let endDateInp=document.getElementById('eventDateEnd');
+let endDateField=document.getElementById('endDateField');
+let dateLabelStart=document.getElementById('dateLabelStart');
+let colorField=document.getElementById('colorField');
+let startWheelField=document.getElementById('startWheelField');
+let endWheelField=document.getElementById('endWheelField');
+let allDayCheckField=document.getElementById('allDayCheckField');
+let allDayColorField=document.getElementById('allDayColorField');
+
+startDateInp.addEventListener('change',()=>{
+  if(startDateInp.value&&endDateInp.value&&endDateInp.value<startDateInp.value){
+    endDateInp.value=startDateInp.value;
+  }
+});
+
+form.elements.allDay.onchange=()=>{
+  let ad=form.elements.allDay.checked;
+  startWheel.setDisabled(ad);
+  endWheel.setDisabled(ad);
+  if(ad){
+    endDateField.classList.remove('hidden');
+    if(!endDateInp.value||endDateInp.value<startDateInp.value)endDateInp.value=startDateInp.value;
+    dateLabelStart.textContent='VON (DATUM)';
+    colorField.classList.add('hidden');
+    startWheelField.classList.add('hidden');
+    endWheelField.classList.add('hidden');
+    allDayCheckField.classList.add('full');
+    allDayColorField.classList.remove('hidden');
+  }else{
+    endDateField.classList.add('hidden');
+    dateLabelStart.textContent='DATUM';
+    colorField.classList.remove('hidden');
+    startWheelField.classList.remove('hidden');
+    endWheelField.classList.remove('hidden');
+    allDayCheckField.classList.remove('full');
+    allDayColorField.classList.add('hidden');
+  }
+};
 form.elements.allDay.dispatchEvent(new Event('change'));
 
 let titleInput=document.getElementById('eventTitleInput'),suggestBox=document.getElementById('titleSuggestions');
@@ -592,6 +673,11 @@ function applyTemplateEvent(tpl){
   titleInput.value=tpl.title||'';
   setColor(tpl.color||palette[0]);
   form.elements.allDay.checked=!!tpl.allDay;
+  if(tpl.allDay&&startDateInp.value){
+    let span=eventSpanDays(tpl);
+    let dStart=parseDate(startDateInp.value);
+    endDateInp.value=dateISO(addDays(dStart,span));
+  }
   startWheel.setValue(tpl.start||'09:00');
   endWheel.setValue(tpl.end||'10:00');
   form.elements.allDay.dispatchEvent(new Event('change'));
@@ -633,13 +719,23 @@ titleInput.addEventListener('input',updateTitleSuggestions);
 titleInput.addEventListener('focus',updateTitleSuggestions);
 
 if(e.id)document.getElementById('deleteEvent').onclick=()=>{let x=data.events.find(x=>x.id===e.id);if(x){data.events=data.events.filter(x=>x.id!==e.id);data.trash.push({...x,deletedAt:Date.now()});save();closeModal();render()}};
-form.onsubmit=ev=>{ev.preventDefault();let f=new FormData(form),allDay=f.has('allDay'),start=startWheel.getValue(),end=endWheel.getValue();if(!allDay&&timeMin(end)<=timeMin(start)){alert('Die Endzeit muss nach der Startzeit liegen.');return}let remList=[...form.querySelectorAll('input[name="remPreset"]:checked')].map(x=>Number(x.value));
-let customVal=parseInt(document.getElementById('remCustomMin').value,10);
-if(Number.isFinite(customVal)&&customVal>=1&&customVal<=10080)remList.push(customVal);
-remList=[...new Set(remList.filter(n=>Number.isFinite(n)&&n>=0))].sort((a,b)=>a-b);
-let item={id:e.id||uid(),title:f.get('title').trim(),date:f.get('date'),start:allDay?'00:00':start,end:allDay?'23:59':end,allDay,color:f.get('color'),location:f.get('location').trim(),note:f.get('note').trim(),reminders:remList,reminder:remList.length?remList[0]:-1};if(e.id)data.events=data.events.map(x=>x.id===e.id?item:x);else data.events.push(item);selected=item.date;cursor=parseDate(item.date);save();closeModal();render()};
+form.onsubmit=ev=>{
+  ev.preventDefault();
+  let f=new FormData(form),allDay=f.has('allDay'),start=startWheel.getValue(),end=endWheel.getValue();
+  if(!allDay&&timeMin(end)<=timeMin(start)){alert('Die Endzeit muss nach der Startzeit liegen.');return}
+  let dStart=f.get('date');
+  let dEnd=allDay?(f.get('endDate')||dStart):dStart;
+  if(allDay&&dEnd<dStart){alert('Das Bis-Datum darf nicht vor dem Von-Datum liegen.');return}
+  let remList=[...form.querySelectorAll('input[name="remPreset"]:checked')].map(x=>Number(x.value));
+  let customVal=parseInt(document.getElementById('remCustomMin').value,10);
+  if(Number.isFinite(customVal)&&customVal>=1&&customVal<=10080)remList.push(customVal);
+  remList=[...new Set(remList.filter(n=>Number.isFinite(n)&&n>=0))].sort((a,b)=>a-b);
+  let item={id:e.id||uid(),title:f.get('title').trim(),date:dStart,endDate:allDay?dEnd:dStart,start:allDay?'00:00':start,end:allDay?'23:59':end,allDay,color:f.get('color'),location:f.get('location').trim(),note:f.get('note').trim(),reminders:remList,reminder:remList.length?remList[0]:-1};
+  if(e.id)data.events=data.events.map(x=>x.id===e.id?item:x);else data.events.push(item);
+  selected=item.date;cursor=parseDate(item.date);save();closeModal();render();
+};
 }
-function detail(id){let e=data.events.find(x=>x.id===id);if(!e)return;modal(`<div style="height:5px;background:${e.color};border-radius:5px;margin-bottom:16px"></div><div class="detail-head"><h2>${esc(e.title)}</h2><button type="button" class="delete-event" id="deleteDetail" aria-label="Termin löschen" title="Termin löschen">×</button></div><div class="detail-time-hero">${e.allDay?'Ganztägig':`${esc(e.start)} – ${esc(e.end)}`}</div><div class="detail-meta">${fmt(eventDate(e),{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
+function detail(id){let e=data.events.find(x=>x.id===id);if(!e)return;modal(`<div style="height:5px;background:${e.color};border-radius:5px;margin-bottom:16px"></div><div class="detail-head"><h2>${esc(e.title)}</h2><button type="button" class="delete-event" id="deleteDetail" aria-label="Termin löschen" title="Termin löschen">×</button></div><div class="detail-time-hero">${e.allDay?(eventEndISO(e)!==e.date?`Ganztägig · ${fmt(eventDate(e),{day:'numeric',month:'short'})}–${fmt(parseDate(eventEndISO(e)),{day:'numeric',month:'short'})}`:'Ganztägig'):`${esc(e.start)} – ${esc(e.end)}`}</div><div class="detail-meta">${(()=>{let s=eventDate(e),en=parseDate(eventEndISO(e));if(e.allDay&&eventEndISO(e)!==e.date){return `${fmt(s,{weekday:'long',day:'numeric',month:'long',year:'numeric'})} – ${fmt(en,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}`}return fmt(s,{weekday:'long',day:'numeric',month:'long',year:'numeric'})})()}</div>
 <div class="detail-meta">🔔 ${(()=>{let list=eventReminders(e);if(!list.length)return'Keine Erinnerung';return'Erinnerungen: '+list.map(fmtReminder).join(', ')})()}</div>${e.location?`<div class="detail-meta">⌖ ${esc(e.location)} <a class="maps-link" style="margin-left:8px;padding:5px 8px" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.location)}" target="_blank" rel="noopener noreferrer">Maps öffnen</a></div>`:''}${e.note?`<div class="detail-note">${esc(e.note)}</div>`:''}<div class="modal-actions"><div class="right-actions"><button class="primary" id="editDetail">Bearbeiten</button></div></div>`);document.getElementById('editDetail').onclick=()=>eventForm(e);document.getElementById('deleteDetail').onclick=()=>{data.events=data.events.filter(x=>x.id!==e.id);data.trash.push({...e,deletedAt:Date.now()});save();closeModal();render()}}
 function dayListBody(d){let items=visibleEvents(d).sort(sortEvents);return `<div class="day-list">${items.length?items.map(e=>`<div class="event-row"><button class="list-event" data-id="${e.id}"><span class="dot" style="--event-color:${e.color}"></span><span class="list-event-main"><span class="list-event-time">${e.allDay?'Ganztägig':`${esc(e.start)} – ${esc(e.end)}`}</span><span class="list-event-title">${esc(e.title)}</span></span></button><button class="delete-event" data-delete-id="${e.id}" aria-label="Termin löschen" title="Termin löschen">×</button></div>`).join(''):'<div class="empty">Keine Termine an diesem Tag.</div>'}</div>`}
 function wireDayListItems(getDate){document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>detail(b.dataset.id));document.querySelectorAll('[data-delete-id]').forEach(b=>b.onclick=()=>{let x=data.events.find(e=>e.id===b.dataset.deleteId);if(x){data.events=data.events.filter(e=>e.id!==x.id);data.trash.push({...x,deletedAt:Date.now()});save();let cur=getDate();let tr=document.getElementById('dayListTrack');if(tr){tr.innerHTML=dayListBody(parseDate(cur));wireDayListItems(getDate)}render()}})}
