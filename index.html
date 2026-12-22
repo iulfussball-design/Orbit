@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.1.27</title>
+<title>ORBIT Calendar · V1.1.28</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -100,16 +100,21 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 .daycell.has-allday{background-color:color-mix(in srgb,var(--allday-color) 20%,var(--panel))!important}
 .daycell.has-allday.selected{background-color:color-mix(in srgb,var(--allday-color) 30%,var(--panel))!important}
 
-.allday-color-dots{display:flex;align-items:center;gap:3px;margin:2px 0 3px;flex-wrap:wrap}
-.allday-dot{width:8px;height:8px;border-radius:50%;background:var(--dot-color);border:1px solid #0004;flex:none}
-.daycell.has-multi-allday{background-color:color-mix(in srgb,var(--accent) 11%,var(--panel))!important}
-.daycell.has-multi-allday.selected{background-color:color-mix(in srgb,var(--accent) 20%,var(--panel))!important}
 
 .colhead.has-allday-bg{background-color:color-mix(in srgb,var(--allday-color) 24%,var(--panel))!important}
 .daycolumn.has-allday-bg{background-color:color-mix(in srgb,var(--allday-color) 11%,transparent)!important}
 
 
 .weekview.dragging-lock,.dayview.dragging-lock{overflow:hidden!important;touch-action:none!important}
+
+.event-chip.mixed-allday{background:var(--mixed-chip-bg,color-mix(in srgb,var(--event-color) 24%,var(--panel2)))!important;border-left:4px solid var(--event-color)}
+.daycell.has-allday{background:color-mix(in srgb,var(--allday-color) 18%,var(--panel))!important}
+.daycell.has-allday.selected{background:color-mix(in srgb,var(--allday-color) 28%,var(--panel))!important}
+.daycell.has-multi-allday{background:var(--allday-mix-bg,color-mix(in srgb,var(--accent) 12%,var(--panel)))!important}
+.daycell.has-multi-allday.selected{background:var(--allday-mix-bg,color-mix(in srgb,var(--accent) 20%,var(--panel)))!important}
+.colhead.has-multi-allday-bg{background:var(--allday-mix-bg,color-mix(in srgb,var(--accent) 14%,var(--panel)))!important}
+.daycolumn.has-multi-allday-bg{background:var(--allday-mix-bg,color-mix(in srgb,var(--accent) 8%,transparent))!important}
+
 </style>
 </head>
 <body>
@@ -200,6 +205,28 @@ function visibleEvents(date){
   });
 }
 
+
+function mixAllDayColors(colors){
+  if(!colors||!colors.length)return '';
+  if(colors.length===1)return colors[0];
+  let n=colors.length;
+  let stops=colors.map((c,i)=>{
+    let a=Math.round((i*100)/n);
+    let b=Math.round(((i+1)*100)/n);
+    return `${c} ${a}%, ${c} ${b}%`;
+  }).join(', ');
+  return `linear-gradient(135deg, ${stops})`;
+}
+function mixedWashBackground(colors, baseVar, alphaPct){
+  if(!colors||!colors.length)return '';
+  if(colors.length===1)return `color-mix(in srgb, ${colors[0]} ${alphaPct}%, var(${baseVar}))`;
+  let stops=colors.map((c,i)=>{
+    let pct=Math.round((i/(colors.length-1))*100);
+    return `color-mix(in srgb, ${c} ${alphaPct}%, var(${baseVar})) ${pct}%`;
+  }).join(', ');
+  return `linear-gradient(145deg, ${stops})`;
+}
+
 function sortEvents(a,b){return (a.allDay===b.allDay?(a.allDay?0:timeMin(a.start)-timeMin(b.start)):a.allDay?-1:1)}
 function titleText(){if(view==='month')return fmt(cursor,{month:'long',year:'numeric'});if(view==='week'){let s=startWeek(cursor),e=addDays(s,6);return `${fmt(s,{day:'numeric',month:'short'})} – ${fmt(e,{day:'numeric',month:'short',year:'numeric'})}`}return fmt(cursor,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
 function render(){document.body.classList.toggle('light',data.theme==='light');document.getElementById('heading').textContent=titleText();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));let root=document.getElementById('calendar');root.innerHTML=`<div class="calendar-track">${view==='month'?monthView():view==='week'?weekView():dayView()}</div>`;wireEvents()}
@@ -212,8 +239,8 @@ function monthView(){
     let allDayItems=items.filter(e=>e.allDay);
     let timedItems=items.filter(e=>!e.allDay);
     let adColors=[...new Set(allDayItems.map(e=>e.color).filter(Boolean))];
-    let multiAd=allDayItems.length>1;
-    let adColor=allDayItems.length===1?allDayItems[0].color:'';
+    let multiAd=adColors.length>1;
+    let adColor=adColors.length===1?adColors[0]:'';
     let today=sameDay(d,new Date()),sel=iso===selected;
     let maxChips=4;
     let shownAllDay=allDayItems.slice(0,maxChips);
@@ -222,15 +249,28 @@ function monthView(){
     let shownCount=shownAllDay.length+shownTimed.length;
     let extraCount=items.length-shownCount;
     let cellClass=`daycell ${[0,6].includes(d.getDay())?'weekend':''} ${d.getMonth()!==cursor.getMonth()?'outside':''} ${sel?'selected':''} ${adColor?'has-allday':''} ${multiAd?'has-multi-allday':''}`;
-    let cellStyle=adColor?`style="--allday-color:${adColor}"`:'';
-    let dotsHtml=adColors.length>1?`<div class="allday-color-dots">${adColors.map(c=>`<span class="allday-dot" style="--dot-color:${c}" title="Ganztägige Farbe"></span>`).join('')}</div>`:'';
-    html+=`<div class="${cellClass}" ${cellStyle} data-date="${iso}"><div class="daynum ${today?'today':''}">${d.getDate()}</div>${dotsHtml}${shownAllDay.map(e=>chip(e)).join('')}${shownTimed.map(e=>chip(e)).join('')}${extraCount>0?`<div class="more">+${extraCount} weitere</div>`:''}</div>`;
+    let cellStyle='';
+    if(multiAd){
+      let wash=mixedWashBackground(adColors,'panel',sel?28:18);
+      cellStyle=`style="--allday-mix-bg:${esc(wash)}"`;
+    }else if(adColor){
+      cellStyle=`style="--allday-color:${adColor}"`;
+    }
+    let chipsHtml=shownAllDay.map(e=>{
+      let chipExtra='';
+      if(multiAd){
+        let chipMix=mixedWashBackground(adColors,'panel2',24);
+        chipExtra=` mixed-allday" data-mix-bg="${esc(chipMix)}"`;
+      }
+      return chip(e,chipExtra);
+    }).join('');
+    html+=`<div class="${cellClass}" ${cellStyle} data-date="${iso}"><div class="daynum ${today?'today':''}">${d.getDate()}</div>${chipsHtml}${shownTimed.map(e=>chip(e)).join('')}${extraCount>0?`<div class="more">+${extraCount} weitere</div>`:''}</div>`;
   }
   return html+'</div>';
 }
-function chip(e){return `<button class="event-chip" style="--event-color:${e.color}" data-event="${e.id}">${e.allDay?`<span class="chip-allday">Ganztägig</span>`:`<span class="chip-time">${esc(e.start)}</span>`}<span class="chip-title">${esc(e.title)}</span></button>`}
+function chip(e,extraCls=''){let hasMix=extraCls.includes('mixed-allday');let mixMatch=extraCls.match(/data-mix-bg="([^"]*)"/);let mixStyle=hasMix&&mixMatch?`;--mixed-chip-bg:${mixMatch[1]}`:'';let clsClean=extraCls.replace(/data-mix-bg="[^"]*"/g,'').trim();return `<button class="event-chip ${clsClean}" style="--event-color:${e.color}${mixStyle}" data-event="${e.id}">${e.allDay?`<span class="chip-allday">Ganztägig</span>`:`<span class="chip-time">${esc(e.start)}</span>`}<span class="chip-title">${esc(e.title)}</span></button>`}
 function rangeHours(events){let min=6,max=23;events.filter(e=>!e.allDay).forEach(e=>{min=Math.min(min,Math.floor(timeMin(e.start)/60));max=Math.max(max,Math.ceil(timeMin(e.end)/60))});return [Math.max(0,min),Math.min(24,max)]}
-function weekView(){let start=startWeek(cursor),days=Array.from({length:7},(_,i)=>addDays(start,i)),all=days.flatMap(visibleEvents),[min,max]=rangeHours(all),height=(max-min)*60;let html='<div class="weekview"><div class="timehead"> </div>'+days.map(d=>{let dAllDay=visibleEvents(d).filter(e=>e.allDay).sort(sortEvents),adCol=dAllDay.length?dAllDay[0].color:'';return `<div class="colhead ${[0,6].includes(d.getDay())?'weekend':''} ${sameDay(d,new Date())?'today':''} ${dAllDay.length?'has-allday':''} ${adCol?'has-allday-bg':''}" ${adCol?`style="--allday-color:${adCol}"`:''}><span>${fmt(d,{weekday:'short'}).toUpperCase()}</span><strong>${d.getDate()}</strong>${dAllDay.length?`<div class="col-allday-list">${dAllDay.map(e=>`<button type="button" class="col-allday-tag" style="--event-color:${e.color}" data-event="${e.id}">${esc(e.title)}</button>`).join('')}</div>`:''}</div>`}).join('')+`<div class="time-labels">${Array.from({length:max-min},(_,i)=>`<div class="time-label">${String(min+i).padStart(2,'0')}:00</div>`).join('')}</div>`;for(let d of days){let allDayCol=visibleEvents(d).filter(e=>e.allDay),adCol=allDayCol.length?allDayCol[0].color:'',items=visibleEvents(d).filter(e=>!e.allDay).sort((a,b)=>timeMin(a.start)-timeMin(b.start)),blocks=layoutOverlap(items);html+=`<div class="daycolumn ${[0,6].includes(d.getDay())?'weekend':''} ${sameDay(d,new Date())?'todaycol':''} ${adCol?'has-allday-bg':''}" data-date="${dateISO(d)}" style="height:${height}px${adCol?`;--allday-color:${adCol}`:''}">`;for(let b of blocks){let e=b.e,top=timeMin(e.start)-min*60,dur=Math.max(22,timeMin(e.end)-timeMin(e.start));html+=`<div class="eventblock" data-event="${e.id}" style="--event-color:${e.color};top:${top}px;height:${dur}px;left:calc(${b.left}% + 2px);width:calc(${b.width}% - 4px)"><div class="week-ev-head"><span class="week-ev-time">${esc(e.start)}–${esc(e.end)}</span><span class="week-ev-title">${esc(e.title)}</span></div></div>`}let now=new Date();if(sameDay(d,now)){let mins=now.getHours()*60+now.getMinutes();if(mins>=min*60&&mins<=max*60){let nowTop=mins-min*60,nowLabel=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;html+=`<div class="week-now-line" data-week-now-line="1" style="top:${nowTop}px"><span class="week-now-badge">${nowLabel}</span></div>`}}html+='</div>'}return html+'</div>'}
+function weekView(){let start=startWeek(cursor),days=Array.from({length:7},(_,i)=>addDays(start,i)),all=days.flatMap(visibleEvents),[min,max]=rangeHours(all),height=(max-min)*60;let html='<div class="weekview"><div class="timehead"> </div>'+days.map(d=>{let dAllDay=visibleEvents(d).filter(e=>e.allDay).sort(sortEvents),adCols=[...new Set(dAllDay.map(e=>e.color).filter(Boolean))],multiW=adCols.length>1,adCol=adCols.length===1?adCols[0]:'',wStyle=multiW?`style="--allday-mix-bg:${esc(mixedWashBackground(adCols,'panel',22))}"`:(adCol?`style="--allday-color:${adCol}"`:'');return `<div class="colhead ${[0,6].includes(d.getDay())?'weekend':''} ${sameDay(d,new Date())?'today':''} ${dAllDay.length?'has-allday':''} ${adCol?'has-allday-bg':''} ${multiW?'has-multi-allday-bg':''}" ${wStyle}><span>${fmt(d,{weekday:'short'}).toUpperCase()}</span><strong>${d.getDate()}</strong>${dAllDay.length?`<div class="col-allday-list">${dAllDay.map(e=>`<button type="button" class="col-allday-tag" style="--event-color:${e.color}" data-event="${e.id}">${esc(e.title)}</button>`).join('')}</div>`:''}</div>`}).join('')+`<div class="time-labels">${Array.from({length:max-min},(_,i)=>`<div class="time-label">${String(min+i).padStart(2,'0')}:00</div>`).join('')}</div>`;for(let d of days){let allDayCol=visibleEvents(d).filter(e=>e.allDay),adColsC=[...new Set(allDayCol.map(e=>e.color).filter(Boolean))],multiC=adColsC.length>1,adCol=adColsC.length===1?adColsC[0]:'',cMix=multiC?`;--allday-mix-bg:${esc(mixedWashBackground(adColsC,'panel',12))}`:(adCol?`;--allday-color:${adCol}`:''),items=visibleEvents(d).filter(e=>!e.allDay).sort((a,b)=>timeMin(a.start)-timeMin(b.start)),blocks=layoutOverlap(items);html+=`<div class="daycolumn ${[0,6].includes(d.getDay())?'weekend':''} ${sameDay(d,new Date())?'todaycol':''} ${adCol?'has-allday-bg':''} ${multiC?'has-multi-allday-bg':''}" data-date="${dateISO(d)}" style="height:${height}px${cMix}">`;for(let b of blocks){let e=b.e,top=timeMin(e.start)-min*60,dur=Math.max(22,timeMin(e.end)-timeMin(e.start));html+=`<div class="eventblock" data-event="${e.id}" style="--event-color:${e.color};top:${top}px;height:${dur}px;left:calc(${b.left}% + 2px);width:calc(${b.width}% - 4px)"><div class="week-ev-head"><span class="week-ev-time">${esc(e.start)}–${esc(e.end)}</span><span class="week-ev-title">${esc(e.title)}</span></div></div>`}let now=new Date();if(sameDay(d,now)){let mins=now.getHours()*60+now.getMinutes();if(mins>=min*60&&mins<=max*60){let nowTop=mins-min*60,nowLabel=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;html+=`<div class="week-now-line" data-week-now-line="1" style="top:${nowTop}px"><span class="week-now-badge">${nowLabel}</span></div>`}}html+='</div>'}return html+'</div>'}
 function layoutOverlap(items){let out=[],groups=[];for(let e of items){let s=timeMin(e.start),en=timeMin(e.end);let group=groups.find(g=>g.some(x=>timeMin(x.end)>s&&timeMin(x.start)<en));if(group)group.push(e);else groups.push([e])}for(let g of groups){let n=g.length;g.forEach((e,i)=>out.push({e,left:i*100/n,width:100/n}))}return out}
 function dayView(){let items=visibleEvents(cursor),allDay=items.filter(e=>e.allDay).sort(sortEvents),timed=items.filter(e=>!e.allDay).sort((a,b)=>timeMin(a.start)-timeMin(b.start)),[min,max]=rangeHours(timed),height=(max-min)*60,blocks=layoutOverlap(timed);let html='<div class="all-day-row"><span class="all-day-label">GANZTÄGIG</span>'+allDay.map(e=>`<button class="all-day-pill" style="--event-color:${e.color}" data-event="${e.id}">${esc(e.title)}</button>`).join('')+'</div><div class="dayview"><div class="day-times">'+Array.from({length:max-min},(_,i)=>`<div class="day-time">${String(min+i).padStart(2,'0')}:00</div>`).join('')+'</div><div class="day-canvas" data-date="'+dateISO(cursor)+'" style="height:'+height+'px">';for(let i=0;i<max-min;i++)html+='<div class="day-line"></div>';for(let b of blocks){let e=b.e,top=timeMin(e.start)-min*60,dur=Math.max(22,timeMin(e.end)-timeMin(e.start));html+=`<div class="eventblock" data-event="${e.id}" style="--event-color:${e.color};top:${top}px;height:${dur}px;left:calc(${b.left}% + 3px);width:calc(${b.width}% - 6px)"><b>${esc(e.title)}</b><small>${esc(e.start)}–${esc(e.end)}</small></div>`}
 let now=new Date();if(sameDay(cursor,now)){let mins=now.getHours()*60+now.getMinutes();if(mins>=min*60&&mins<=max*60){let nowTop=mins-min*60,nowLabel=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;html+=`<div class="now-line" data-now-line="1" style="top:${nowTop}px"><span class="now-badge">${nowLabel}</span></div>`}}
