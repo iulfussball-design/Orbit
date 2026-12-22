@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.1.31</title>
+<title>ORBIT Calendar · V1.1.32</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -110,8 +110,10 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 .event-chip.mixed-allday{background:var(--mixed-chip-bg,color-mix(in srgb,var(--event-color) 36%,var(--panel2)))!important;border-left:4px solid var(--event-color)}
 .daycell.has-allday{background:color-mix(in srgb,var(--allday-color) 24%,var(--panel))!important}
 .daycell.has-allday.selected{background:color-mix(in srgb,var(--allday-color) 34%,var(--panel))!important}
-.daycell.has-multi-allday{background:var(--allday-mix-bg,color-mix(in srgb,var(--accent) 20%,var(--panel)))!important}
-.daycell.has-multi-allday.selected{background:var(--allday-mix-bg,color-mix(in srgb,var(--accent) 30%,var(--panel)))!important}
+.daycell.has-multi-allday{background-color:var(--panel)!important;background-image:var(--allday-mix-bg)!important}
+.daycell.has-multi-allday.selected{background-color:var(--panel)!important;background-image:var(--allday-mix-bg)!important}
+.colhead.has-multi-allday-bg{background-color:var(--panel)!important;background-image:var(--allday-mix-bg)!important}
+.daycolumn.has-multi-allday-bg{background-image:var(--allday-mix-bg),repeating-linear-gradient(to bottom,transparent 0,transparent 59px,var(--line) 59px,var(--line) 60px)!important}
 .colhead.has-multi-allday-bg{background:var(--allday-mix-bg,color-mix(in srgb,var(--accent) 22%,var(--panel)))!important}
 .daycolumn.has-multi-allday-bg{background:var(--allday-mix-bg,color-mix(in srgb,var(--accent) 14%,transparent))!important}
 
@@ -219,31 +221,13 @@ function mixAllDayColors(colors){
 function mixedWashBackground(colors, baseVar, alphaPct){
   if(!colors||!colors.length)return '';
   if(colors.length===1)return `color-mix(in srgb, ${colors[0]} ${alphaPct}%, var(${baseVar}))`;
-  let stops=[];
+  let a=Math.max(22,Math.min(55,alphaPct||36));
   let n=colors.length;
+  let stops=[];
   for(let i=0;i<n;i++){
-    let basePos=(i/(n-1))*100;
-    let c=colors[i];
-    if(i===0){
-      stops.push(`color-mix(in srgb, ${c} ${alphaPct}%, var(${baseVar})) 0%`);
-      if(n===2){
-        let midBlend=`color-mix(in srgb, ${colors[0]} 50%, ${colors[1]})`;
-        stops.push(`color-mix(in srgb, ${midBlend} ${Math.min(78,alphaPct+10)}%, var(${baseVar})) 50%`);
-      }
-    }else if(i===n-1){
-      if(n>2){
-        for(let j=0;j<n-1;j++){
-          let pA=(j/(n-1))*100;
-          let pB=((j+1)/(n-1))*100;
-          let pMid=Math.round((pA+pB)/2);
-          let blend2=`color-mix(in srgb, ${colors[j]} 50%, ${colors[j+1]})`;
-          stops.push(`color-mix(in srgb, ${blend2} ${Math.min(78,alphaPct+10)}%, var(${baseVar})) ${pMid}%`);
-        }
-      }
-      stops.push(`color-mix(in srgb, ${c} ${alphaPct}%, var(${baseVar})) 100%`);
-    }else{
-      stops.push(`color-mix(in srgb, ${c} ${alphaPct}%, var(${baseVar})) ${Math.round(basePos)}%`);
-    }
+    let pct=Math.round((i/(n-1))*100);
+    // Pure color gradient from top to bottom with gentle translucency so the transition stays vivid & clear
+    stops.push(`color-mix(in srgb, ${colors[i]} ${a}%, transparent) ${pct}%`);
   }
   return `linear-gradient(180deg, ${stops.join(', ')})`;
 }
