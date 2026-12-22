@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.2.18</title>
+<title>ORBIT Calendar · V1.2.19</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -57,7 +57,7 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 
 
 .eventblock,.event-chip{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.eventblock{touch-action:none}
+.eventblock{touch-action:pan-y}
 .eventblock.holding-ev{outline:2px dashed color-mix(in srgb,var(--accent) 75%,transparent);transform:scale(1.015);transition:transform .12s ease}
 
 .eventblock .resize-handle{position:absolute;left:0;right:0;height:13px;cursor:ns-resize;display:flex;justify-content:center;touch-action:none;z-index:3}
@@ -916,9 +916,15 @@ function wireEvents(){
         window.removeEventListener('touchend',onWinTouchEnd);
         window.removeEventListener('touchcancel',onWinTouchEnd);
       };
+      const cancelPendingHold=()=>{
+        if(!drag||drag.active)return;
+        if(drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
+        el.classList.remove('holding-ev');
+        drag.cancelledForScroll=true;
+      };
       const beginPress=(clientX,clientY)=>{
         let nowTs=Date.now();
-        if(nowTs-lastStartTs<200&&drag)return;
+        if(nowTs-lastStartTs<180&&drag)return;
         lastStartTs=nowTs;
         let eObj=data.events.find(x=>x.id===el.dataset.event);
         if(!eObj||eObj.allDay)return;
@@ -932,25 +938,32 @@ function wireEvents(){
         if(!Number.isFinite(minHour))minHour=6;
         let startScrollTop=scroller?scroller.scrollTop:0;
         lastPt={clientX,clientY};
-        el.classList.add('holding-ev');
-        drag={eObj,startY:clientY,startX:clientX,startTop,origStart,dur,minHour,pill:null,newStart:origStart,newEnd:origEnd,targetDate:eObj.date,colEl,scroller,startScrollTop,movedPx:0,active:false,holdTimer:null};
-        window.addEventListener('touchmove',onWinTouchMove,{passive:false});
+        drag={eObj,startY:clientY,startX:clientX,startTop,origStart,dur,minHour,pill:null,newStart:origStart,newEnd:origEnd,targetDate:eObj.date,colEl,scroller,startScrollTop,movedPx:0,active:false,cancelledForScroll:false,holdTimer:null,startedAt:nowTs};
+        window.addEventListener('touchmove',onWinTouchMove,{passive:true});
         window.addEventListener('touchend',onWinTouchEnd,{passive:true});
         window.addEventListener('touchcancel',onWinTouchEnd,{passive:true});
         drag.holdTimer=setTimeout(()=>{
-          if(!drag||drag.active)return;
-          if(drag.movedPx<=24)activateDrag();
-        },750);
+          if(!drag||drag.active||drag.cancelledForScroll)return;
+          let scMoved=drag.scroller?Math.abs(drag.scroller.scrollTop-drag.startScrollTop):0;
+          if(drag.movedPx<=8&&scMoved<=4){
+            el.classList.add('holding-ev');
+            setTimeout(()=>{
+              if(drag&&!drag.active&&!drag.cancelledForScroll&&drag.movedPx<=8){
+                activateDrag();
+              }
+            },420);
+          }
+        },330);
       };
       const movePress=(clientX,clientY,ev)=>{
         if(!drag)return;
         lastPt={clientX,clientY};
         let dist=Math.hypot(clientX-drag.startX,clientY-drag.startY);
+        let scMoved=drag.scroller?Math.abs(drag.scroller.scrollTop-drag.startScrollTop):0;
         drag.movedPx=Math.max(drag.movedPx,dist);
         if(!drag.active){
-          if(dist>24){
-            if(drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
-            el.classList.remove('holding-ev');
+          if(dist>8||scMoved>4){
+            cancelPendingHold();
           }
           return;
         }
@@ -1043,7 +1056,7 @@ function wireEvents(){
           rState={eObj,startX:clientX,startY:clientY,origStart,origEnd,newStart:origStart,newEnd:origEnd,minHour,pill:null,scroller,active:false,movedPx:0};
           holdTimer=setTimeout(()=>{
             if(!rState||rState.active)return;
-            if(rState.movedPx<=20)activateResize(clientY);
+            if(rState.movedPx<=8)activateResize(clientY);
           },350);
         };
         const moveResize=(clientX,clientY,ev)=>{
@@ -1051,7 +1064,7 @@ function wireEvents(){
           let dist=Math.hypot(clientX-rState.startX,clientY-rState.startY);
           rState.movedPx=Math.max(rState.movedPx,dist);
           if(!rState.active){
-            if(dist>20){
+            if(dist>8){
               clearHold();
               el.classList.remove('holding-ev');
             }
