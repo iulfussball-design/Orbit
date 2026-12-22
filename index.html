@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.2.3</title>
+<title>ORBIT Calendar · V1.2.4</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -328,17 +328,21 @@ function wireEvents(){
       }else detail(el.dataset.event);
     });
 
-            // Deliberate drag in Day View & Week View: allows normal scrolling unless dragged intentionally
+            // Deliberate long-press drag (~1.8s) in Day View & Week View
     if((view==='day'||view==='week')&&el.classList.contains('eventblock')){
-      let drag=null,autoScrollTimer=null,lastTouch=null;
+      let drag=null,autoScrollTimer=null,lastPt=null;
       const stopAutoScroll=()=>{if(autoScrollTimer){clearInterval(autoScrollTimer);autoScrollTimer=null}};
       const activateDrag=()=>{
         if(!drag||drag.active)return;
         drag.active=true;
         el.style.touchAction='none';
-        if(drag.scroller)drag.scroller.classList.add('dragging-lock');
+        if(drag.colEl)drag.colEl.style.touchAction='none';
+        if(drag.scroller){
+          drag.scroller.classList.add('dragging-lock');
+          drag.scroller.style.touchAction='none';
+        }
         drag.startScrollTop=drag.scroller?drag.scroller.scrollTop:0;
-        if(navigator.vibrate)try{navigator.vibrate(20)}catch{}
+        if(navigator.vibrate)try{navigator.vibrate(25)}catch{}
         let pill=document.createElement('div');
         pill.className='drag-time-pill';
         pill.textContent=`${drag.eObj.start} – ${drag.eObj.end}`;
@@ -348,10 +352,10 @@ function wireEvents(){
         el.style.left='4px';
         el.style.width='calc(100% - 8px)';
       };
-      const updateDragPosition=(touchPt)=>{
-        if(!drag||!touchPt)return;
+      const updateDragPosition=(pt)=>{
+        if(!drag||!pt)return;
         let scrollDiff=drag.scroller?(drag.scroller.scrollTop-drag.startScrollTop):0;
-        let dy=(touchPt.clientY-drag.startY)+scrollDiff;
+        let dy=(pt.clientY-drag.startY)+scrollDiff;
         let rawMins=drag.origStart+dy;
         let snappedStart=Math.round(rawMins/15)*15;
         snappedStart=Math.max(0,Math.min(24*60-drag.dur,snappedStart));
@@ -363,7 +367,7 @@ function wireEvents(){
         let label=`${minToTime(snappedStart)} – ${minToTime(snappedEnd)}`;
         if(view==='week'){
           let cols=[...document.querySelectorAll('.weekview .daycolumn')];
-          let hit=cols.find(c=>{let r=c.getBoundingClientRect();return touchPt.clientX>=r.left&&touchPt.clientX<=r.right});
+          let hit=cols.find(c=>{let r=c.getBoundingClientRect();return pt.clientX>=r.left&&pt.clientX<=r.right});
           if(hit&&hit.dataset.date){
             drag.targetDate=hit.dataset.date;
             if(el.parentElement!==hit)hit.appendChild(el);
@@ -373,47 +377,45 @@ function wireEvents(){
         }
         if(drag.pill)drag.pill.textContent=label;
       };
-      el.addEventListener('touchstart',ev=>{
-        if(ev.touches.length!==1)return;
+      const beginPress=(clientX,clientY)=>{
         let eObj=data.events.find(x=>x.id===el.dataset.event);
         if(!eObj||eObj.allDay)return;
-        let t=ev.touches[0],startTop=parseFloat(el.style.top)||0,origStart=timeMin(eObj.start),origEnd=timeMin(eObj.end),dur=Math.max(15,origEnd-origStart);
+        if(drag&&drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
+        let startTop=parseFloat(el.style.top)||0,origStart=timeMin(eObj.start),origEnd=timeMin(eObj.end),dur=Math.max(15,origEnd-origStart);
         let scroller=el.closest('.weekview')||el.closest('.dayview');
-        let container=el.closest('.day-canvas')||scroller;
+        let colEl=el.closest('.daycolumn')||el.closest('.day-canvas');
         let timesEl=view==='day'?document.querySelector('.day-times .day-time'):document.querySelector('.weekview .time-label');
         let minHour=timesEl?parseInt(timesEl.textContent,10):6;
+        if(!Number.isFinite(minHour))minHour=6;
         let startScrollTop=scroller?scroller.scrollTop:0;
-        lastTouch=t;
-        drag={eObj,startY:t.clientY,startX:t.clientX,startTop,origStart,dur,minHour,pill:null,newStart:origStart,newEnd:origEnd,targetDate:eObj.date,container,scroller,startScrollTop,movedPx:0,active:false,holdTimer:null};
+        lastPt={clientX,clientY};
+        drag={eObj,startY:clientY,startX:clientX,startTop,origStart,dur,minHour,pill:null,newStart:origStart,newEnd:origEnd,targetDate:eObj.date,colEl,scroller,startScrollTop,movedPx:0,active:false,holdTimer:null};
         drag.holdTimer=setTimeout(()=>{
           if(!drag||drag.active)return;
-          if(drag.movedPx<=10)activateDrag();
-        },1900);
-      },{passive:true});
-
-      el.addEventListener('touchmove',ev=>{
+          if(drag.movedPx<=18)activateDrag();
+        },1800);
+      };
+      const movePress=(clientX,clientY,ev)=>{
         if(!drag)return;
-        let t=ev.touches[0];
-        lastTouch=t;
-        let dist=Math.hypot(t.clientX-drag.startX,t.clientY-drag.startY);
+        lastPt={clientX,clientY};
+        let dist=Math.hypot(clientX-drag.startX,clientY-drag.startY);
         drag.movedPx=Math.max(drag.movedPx,dist);
         if(!drag.active){
-          // If the user moves finger while scrolling/swiping, cancel the long-press timer immediately
-          if(dist>10&&drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
+          if(dist>18&&drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
           return;
         }
-        ev.preventDefault();
-        ev.stopPropagation();
-        updateDragPosition(t);
+        if(ev&&ev.cancelable)ev.preventDefault();
+        if(ev)ev.stopPropagation();
+        updateDragPosition(lastPt);
         if(drag.scroller){
           let rect=drag.scroller.getBoundingClientRect();
           let edgeZone=64;
           let scrollSpeed=0;
-          if(t.clientY<rect.top+edgeZone){
-            let ratio=Math.min(1,(rect.top+edgeZone-t.clientY)/edgeZone);
+          if(clientY<rect.top+edgeZone){
+            let ratio=Math.min(1,(rect.top+edgeZone-clientY)/edgeZone);
             scrollSpeed=-Math.max(4,Math.round(ratio*14));
-          }else if(t.clientY>rect.bottom-edgeZone){
-            let ratio=Math.min(1,(t.clientY-(rect.bottom-edgeZone))/edgeZone);
+          }else if(clientY>rect.bottom-edgeZone){
+            let ratio=Math.min(1,(clientY-(rect.bottom-edgeZone))/edgeZone);
             scrollSpeed=Math.max(4,Math.round(ratio*14));
           }
           if(scrollSpeed!==0){
@@ -423,7 +425,7 @@ function wireEvents(){
                 let prev=drag.scroller.scrollTop;
                 drag.scroller.scrollTop=prev+scrollSpeed;
                 if(drag.scroller.scrollTop!==prev){
-                  updateDragPosition(lastTouch);
+                  updateDragPosition(lastPt);
                 }
               },16);
             }
@@ -431,18 +433,21 @@ function wireEvents(){
             stopAutoScroll();
           }
         }
-      },{passive:false});
-
-      const endDayDrag=()=>{
+      };
+      const endPress=()=>{
         stopAutoScroll();
-        lastTouch=null;
+        lastPt=null;
         el.style.touchAction='pan-y';
         if(!drag)return;
         if(drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
         let d=drag;drag=null;
+        if(d.colEl)d.colEl.style.touchAction='';
+        if(d.scroller){
+          d.scroller.classList.remove('dragging-lock');
+          d.scroller.style.touchAction='';
+        }
         if(d.active){
-          suppressClickUntil=Date.now()+400;
-          if(d.scroller)d.scroller.classList.remove('dragging-lock');
+          suppressClickUntil=Date.now()+450;
           el.classList.remove('dragging-ev');
           if(d.pill)d.pill.remove();
           let nextStart=minToTime(d.newStart),nextEnd=minToTime(d.newEnd);
@@ -451,11 +456,37 @@ function wireEvents(){
             selected=d.targetDate;
             cursor=parseDate(d.targetDate);
             save();
+            render();
+          }else{
+            render();
           }
         }
       };
-      el.addEventListener('touchend',endDayDrag,{passive:true});
-      el.addEventListener('touchcancel',endDayDrag,{passive:true});
+      el.addEventListener('touchstart',ev=>{
+        if(ev.touches.length!==1)return;
+        let t=ev.touches[0];
+        beginPress(t.clientX,t.clientY);
+      },{passive:true});
+      el.addEventListener('touchmove',ev=>{
+        if(!drag||ev.touches.length!==1)return;
+        let t=ev.touches[0];
+        movePress(t.clientX,t.clientY,ev);
+      },{passive:false});
+      el.addEventListener('touchend',endPress,{passive:true});
+      el.addEventListener('touchcancel',endPress,{passive:true});
+
+      el.addEventListener('mousedown',ev=>{
+        if(ev.button!==0)return;
+        beginPress(ev.clientX,ev.clientY);
+        const onMouseMove=mEv=>movePress(mEv.clientX,mEv.clientY,mEv);
+        const onMouseUp=()=>{
+          window.removeEventListener('mousemove',onMouseMove);
+          window.removeEventListener('mouseup',onMouseUp);
+          endPress();
+        };
+        window.addEventListener('mousemove',onMouseMove);
+        window.addEventListener('mouseup',onMouseUp);
+      });
     }
 
     // Long-press drag in Month View -> move to another day + prompt/adjust time
@@ -851,7 +882,7 @@ function closeSearch(){let s=document.getElementById('searchbar');if(s&&!s.class
 document.getElementById('searchBtn').onclick=ev=>{ev.stopPropagation();let s=document.getElementById('searchbar');s.classList.toggle('hidden');if(!s.classList.contains('hidden'))document.getElementById('searchInput').focus()};
 document.addEventListener('pointerdown',ev=>{let s=document.getElementById('searchbar');if(!s||s.classList.contains('hidden'))return;if(s.contains(ev.target)||ev.target.closest('#searchBtn'))return;closeSearch()});
 document.getElementById('searchInput').oninput=ev=>{let q=ev.target.value.toLowerCase(),r=document.getElementById('searchResults');r.innerHTML=data.events.filter(e=>(e.title+' '+e.location+' '+e.note).toLowerCase().includes(q)).slice(0,30).map(e=>`<button class="list-event" data-search="${e.id}"><span class="dot" style="--event-color:${e.color}"></span><span>${esc(e.title)}<small>${fmtDMY(e.date)} · ${e.allDay?'Ganztägig':e.start}</small></span></button>`).join('');r.querySelectorAll('[data-search]').forEach(b=>b.onclick=()=>{let e=data.events.find(x=>x.id===b.dataset.search);closeSearch();cursor=parseDate(e.date);selected=e.date;view='day';render();detail(e.id)})};
-let root=document.getElementById('calendar'),swipeState=null;root.addEventListener('touchstart',e=>{if(e.touches.length!==1)return;swipeState={x:e.touches[0].clientX,y:e.touches[0].clientY,dx:0,dragging:false};},{passive:true});root.addEventListener('touchmove',e=>{if(!swipeState||e.touches.length!==1||document.querySelector('.dragging-ev,.dragging-chip'))return;let dx=e.touches[0].clientX-swipeState.x,dy=e.touches[0].clientY-swipeState.y;if(!swipeState.dragging&&Math.abs(dx)>9&&Math.abs(dx)>Math.abs(dy)*1.15)swipeState.dragging=true;if(!swipeState.dragging)return;swipeState.dx=dx;let track=root.querySelector('.calendar-track');if(track){root.classList.add('swiping');track.style.transition='none';track.style.transform=`translate3d(${dx}px,0,0)`;}},{passive:true});root.addEventListener('touchend',e=>{if(!swipeState)return;let state=swipeState;swipeState=null;if(!state.dragging)return;let dx=state.dx,threshold=Math.max(55,root.clientWidth*.17),track=root.querySelector('.calendar-track');if(!track)return;root.classList.remove('swiping');if(Math.abs(dx)>threshold){let delta=dx<0?1:-1,width=root.clientWidth;track.style.transition='transform 190ms cubic-bezier(.2,.7,.2,1)';track.style.transform=`translate3d(${delta<0?width:-width}px,0,0)`;track.addEventListener('transitionend',function finish(){track.removeEventListener('transitionend',finish);if(view==='month')cursor=new Date(cursor.getFullYear(),cursor.getMonth()+delta,1,12);else cursor=addDays(cursor,delta*(view==='week'?7:1));document.getElementById('heading').textContent=titleText();let html=view==='month'?monthView():view==='week'?weekView():dayView();root.innerHTML=`<div class="calendar-track" style="transform:translate3d(${delta<0?'-100%':'100%'},0,0)">${html}</div>`;wireEvents();let next=root.querySelector('.calendar-track');requestAnimationFrame(()=>{next.style.transition='transform 190ms cubic-bezier(.2,.7,.2,1)';next.style.transform='translate3d(0,0,0)'});next.addEventListener('transitionend',()=>{next.style.transition='';next.style.transform='';},{once:true});},{once:true});}else{track.style.transition='transform 160ms ease-out';track.style.transform='translate3d(0,0,0)';track.addEventListener('transitionend',()=>{track.style.transition='';track.style.transform='';},{once:true});}},{passive:true});
+let root=document.getElementById('calendar'),swipeState=null;root.addEventListener('touchstart',e=>{if(e.touches.length!==1)return;swipeState={x:e.touches[0].clientX,y:e.touches[0].clientY,dx:0,dragging:false};},{passive:true});root.addEventListener('touchmove',e=>{if(!swipeState||e.touches.length!==1||document.querySelector('.dragging-ev,.dragging-chip,.drag-time-pill'))return;let dx=e.touches[0].clientX-swipeState.x,dy=e.touches[0].clientY-swipeState.y;if(!swipeState.dragging&&Math.abs(dx)>9&&Math.abs(dx)>Math.abs(dy)*1.15)swipeState.dragging=true;if(!swipeState.dragging)return;swipeState.dx=dx;let track=root.querySelector('.calendar-track');if(track){root.classList.add('swiping');track.style.transition='none';track.style.transform=`translate3d(${dx}px,0,0)`;}},{passive:true});root.addEventListener('touchend',e=>{if(!swipeState)return;let state=swipeState;swipeState=null;if(!state.dragging)return;let dx=state.dx,threshold=Math.max(55,root.clientWidth*.17),track=root.querySelector('.calendar-track');if(!track)return;root.classList.remove('swiping');if(Math.abs(dx)>threshold){let delta=dx<0?1:-1,width=root.clientWidth;track.style.transition='transform 190ms cubic-bezier(.2,.7,.2,1)';track.style.transform=`translate3d(${delta<0?width:-width}px,0,0)`;track.addEventListener('transitionend',function finish(){track.removeEventListener('transitionend',finish);if(view==='month')cursor=new Date(cursor.getFullYear(),cursor.getMonth()+delta,1,12);else cursor=addDays(cursor,delta*(view==='week'?7:1));document.getElementById('heading').textContent=titleText();let html=view==='month'?monthView():view==='week'?weekView():dayView();root.innerHTML=`<div class="calendar-track" style="transform:translate3d(${delta<0?'-100%':'100%'},0,0)">${html}</div>`;wireEvents();let next=root.querySelector('.calendar-track');requestAnimationFrame(()=>{next.style.transition='transform 190ms cubic-bezier(.2,.7,.2,1)';next.style.transform='translate3d(0,0,0)'});next.addEventListener('transitionend',()=>{next.style.transition='';next.style.transform='';},{once:true});},{once:true});}else{track.style.transition='transform 160ms ease-out';track.style.transform='translate3d(0,0,0)';track.addEventListener('transitionend',()=>{track.style.transition='';track.style.transform='';},{once:true});}},{passive:true});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 function refreshNowIndicator(){let now=new Date(),mins=now.getHours()*60+now.getMinutes(),nowLabel=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;if(view==='day'){let canvas=document.querySelector('.day-canvas');if(!canvas)return;let all=canvas.closest('.dayview');if(!all)return;let times=all.querySelectorAll('.day-time');if(!times.length)return;let minH=parseInt(times[0].textContent,10),maxH=minH+times.length;let existing=canvas.querySelector('[data-now-line]');if(sameDay(cursor,now)&&mins>=minH*60&&mins<=maxH*60){let top=mins-minH*60;if(existing){existing.style.top=top+'px';let badge=existing.querySelector('.now-badge');if(badge)badge.textContent=nowLabel}else{let div=document.createElement('div');div.className='now-line';div.dataset.nowLine='1';div.style.top=top+'px';div.innerHTML=`<span class="now-badge">${nowLabel}</span>`;canvas.appendChild(div)}}else if(existing){existing.remove()}}else if(view==='week'){let wv=document.querySelector('.weekview');if(!wv)return;let times=wv.querySelectorAll('.time-label');if(!times.length)return;let minH=parseInt(times[0].textContent,10),maxH=minH+times.length;wv.querySelectorAll('.daycolumn').forEach(col=>{let existing=col.querySelector('[data-week-now-line]');if(col.dataset.date===dateISO(now)&&mins>=minH*60&&mins<=maxH*60){let top=mins-minH*60;if(existing){existing.style.top=top+'px';let badge=existing.querySelector('.week-now-badge');if(badge)badge.textContent=nowLabel}else{let div=document.createElement('div');div.className='week-now-line';div.dataset.weekNowLine='1';div.style.top=top+'px';div.innerHTML=`<span class="week-now-badge">${nowLabel}</span>`;col.appendChild(div)}}else if(existing){existing.remove()}})}}
 setInterval(refreshNowIndicator,30000);
