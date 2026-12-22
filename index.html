@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.2.23</title>
+<title>ORBIT Calendar · V1.2.24</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -193,7 +193,7 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 <header>
   <div class="brand">ORBIT<small>CALENDAR</small></div>
   <div class="header-actions">
-    <button class="iconbtn" id="undoBtn" aria-label="Rückgängig" title="Letzte Änderung rückgängig machen" disabled style="opacity:.42">↶</button>
+    <button class="iconbtn" id="undoBtn" aria-label="Rückgängig" title="Letzte Änderung rückgängig machen" disabled style="opacity:.42">↶</button><button class="iconbtn" id="redoBtn" aria-label="Wiederherstellen" title="Rückgängig gemachte Änderung wiederherstellen" disabled style="opacity:.42">↷</button>
     <button class="iconbtn" id="searchBtn" aria-label="Suche" title="Termine suchen">⌕</button>
     <div class="controls">
       <button class="subbtn" id="todayBtn">Heute</button>
@@ -463,30 +463,19 @@ function mixedWashBackground(colors, baseVar, alphaPct){
 function sortEvents(a,b){return (a.allDay===b.allDay?(a.allDay?0:timeMin(a.start)-timeMin(b.start)):a.allDay?-1:1)}
 function titleText(){if(view==='month')return fmt(cursor,{month:'long',year:'numeric'});if(view==='week'){let s=startWeek(cursor),e=addDays(s,6);return `${fmt(s,{day:'numeric',month:'short'})} – ${fmt(e,{day:'numeric',month:'short',year:'numeric'})}`}return fmt(cursor,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
 const undoStack=[];
-function syncUndoBtn(){
-  let b=document.getElementById('undoBtn');
-  if(!b)return;
-  let has=undoStack.length>0;
-  b.disabled=!has;
-  b.style.opacity=has?'1':'.42';
-  b.style.borderColor=has?'var(--accent)':'';
-  b.title=has?`Rückgängig: ${undoStack[undoStack.length-1].label}`:'Nichts zum Rückgängig machen';
-}
-function pushUndo(label='Änderung'){
-  undoStack.push({
+const redoStack=[];
+function captureSnapshot(label='Änderung'){
+  return {
     label,
     events:JSON.parse(JSON.stringify(data.events||[])),
     trash:JSON.parse(JSON.stringify(data.trash||[])),
     selected,
     cursorISO:dateISO(cursor),
     view
-  });
-  if(undoStack.length>25)undoStack.shift();
-  syncUndoBtn();
+  };
 }
-function undoLast(){
-  if(!undoStack.length)return;
-  let snap=undoStack.pop();
+function applySnapshot(snap){
+  if(!snap)return;
   data.events=snap.events;
   data.trash=snap.trash;
   if(snap.selected){selected=snap.selected;data.selected=selected}
@@ -494,7 +483,48 @@ function undoLast(){
   if(snap.view){view=snap.view}
   save();
   render();
+}
+function syncUndoBtn(){
+  let b=document.getElementById('undoBtn');
+  if(b){
+    let has=undoStack.length>0;
+    b.disabled=!has;
+    b.style.opacity=has?'1':'.42';
+    b.style.borderColor=has?'var(--accent)':'';
+    b.title=has?`Rückgängig: ${undoStack[undoStack.length-1].label}`:'Nichts zum Rückgängig machen';
+  }
+  syncRedoBtn();
+}
+function syncRedoBtn(){
+  let b=document.getElementById('redoBtn');
+  if(!b)return;
+  let has=redoStack.length>0;
+  b.disabled=!has;
+  b.style.opacity=has?'1':'.42';
+  b.style.borderColor=has?'var(--accent)':'';
+  b.title=has?`Wiederherstellen: ${redoStack[redoStack.length-1].label}`:'Nichts zum Wiederherstellen';
+}
+function pushUndo(label='Änderung'){
+  undoStack.push(captureSnapshot(label));
+  if(undoStack.length>25)undoStack.shift();
+  redoStack.length=0;
+  syncUndoBtn();
+}
+function undoLast(){
+  if(!undoStack.length)return;
+  let snap=undoStack.pop();
+  redoStack.push(captureSnapshot(snap.label));
+  if(redoStack.length>25)redoStack.shift();
+  applySnapshot(snap);
   showNotice(`Rückgängig gemacht: ${snap.label}`);
+}
+function redoLast(){
+  if(!redoStack.length)return;
+  let snap=redoStack.pop();
+  undoStack.push(captureSnapshot(snap.label));
+  if(undoStack.length>25)undoStack.shift();
+  applySnapshot(snap);
+  showNotice(`Wiederhergestellt: ${snap.label}`);
 }
 
 let pendingDup=null;
@@ -2337,13 +2367,24 @@ function openMenuModal(){
 
 const undoBtnEl=document.getElementById('undoBtn');
 if(undoBtnEl)undoBtnEl.onclick=undoLast;
+const redoBtnEl=document.getElementById('redoBtn');
+if(redoBtnEl)redoBtnEl.onclick=redoLast;
 document.addEventListener('keydown',ev=>{
-  if((ev.metaKey||ev.ctrlKey)&&ev.key.toLowerCase()==='z'&&!ev.shiftKey){
-    let tag=(ev.target&&ev.target.tagName)||'';
-    if(tag!=='INPUT'&&tag!=='TEXTAREA'&&!ev.target.isContentEditable&&undoStack.length){
-      ev.preventDefault();
-      undoLast();
-    }
+  let tag=(ev.target&&ev.target.tagName)||'';
+  if(tag==='INPUT'||tag==='TEXTAREA'||ev.target.isContentEditable)return;
+  if((ev.metaKey||ev.ctrlKey)&&ev.key.toLowerCase()==='z'&&ev.shiftKey&&redoStack.length){
+    ev.preventDefault();
+    redoLast();
+    return;
+  }
+  if((ev.metaKey||ev.ctrlKey)&&ev.key.toLowerCase()==='y'&&redoStack.length){
+    ev.preventDefault();
+    redoLast();
+    return;
+  }
+  if((ev.metaKey||ev.ctrlKey)&&ev.key.toLowerCase()==='z'&&!ev.shiftKey&&undoStack.length){
+    ev.preventDefault();
+    undoLast();
   }
 });
 syncUndoBtn();
