@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.2.6</title>
+<title>ORBIT Calendar · V1.2.7</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -148,6 +148,7 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 <header>
   <div class="brand">ORBIT<small>CALENDAR</small></div>
   <div class="header-actions">
+    <button class="iconbtn" id="undoBtn" aria-label="Rückgängig" title="Letzte Änderung rückgängig machen" disabled style="opacity:.42">↶</button>
     <button class="iconbtn" id="searchBtn" aria-label="Suche" title="Termine suchen">⌕</button>
     <div class="controls">
       <button class="subbtn" id="todayBtn">Heute</button>
@@ -267,7 +268,41 @@ function mixedWashBackground(colors, baseVar, alphaPct){
 }
 function sortEvents(a,b){return (a.allDay===b.allDay?(a.allDay?0:timeMin(a.start)-timeMin(b.start)):a.allDay?-1:1)}
 function titleText(){if(view==='month')return fmt(cursor,{month:'long',year:'numeric'});if(view==='week'){let s=startWeek(cursor),e=addDays(s,6);return `${fmt(s,{day:'numeric',month:'short'})} – ${fmt(e,{day:'numeric',month:'short',year:'numeric'})}`}return fmt(cursor,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
-function render(){document.body.classList.toggle('light',data.theme==='light');document.getElementById('heading').textContent=titleText();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));let root=document.getElementById('calendar');root.innerHTML=`<div class="calendar-track">${view==='month'?monthView():view==='week'?weekView():dayView()}</div>`;wireEvents()}
+const undoStack=[];
+function syncUndoBtn(){
+  let b=document.getElementById('undoBtn');
+  if(!b)return;
+  let has=undoStack.length>0;
+  b.disabled=!has;
+  b.style.opacity=has?'1':'.42';
+  b.style.borderColor=has?'var(--accent)':'';
+  b.title=has?`Rückgängig: ${undoStack[undoStack.length-1].label}`:'Nichts zum Rückgängig machen';
+}
+function pushUndo(label='Änderung'){
+  undoStack.push({
+    label,
+    events:JSON.parse(JSON.stringify(data.events||[])),
+    trash:JSON.parse(JSON.stringify(data.trash||[])),
+    selected,
+    cursorISO:dateISO(cursor),
+    view
+  });
+  if(undoStack.length>25)undoStack.shift();
+  syncUndoBtn();
+}
+function undoLast(){
+  if(!undoStack.length)return;
+  let snap=undoStack.pop();
+  data.events=snap.events;
+  data.trash=snap.trash;
+  if(snap.selected){selected=snap.selected;data.selected=selected}
+  if(snap.cursorISO){cursor=parseDate(snap.cursorISO)}
+  if(snap.view){view=snap.view}
+  save();
+  render();
+  showNotice(`Rückgängig gemacht: ${snap.label}`);
+}
+function render(){document.body.classList.toggle('light',data.theme==='light');document.getElementById('heading').textContent=titleText();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));let root=document.getElementById('calendar');root.innerHTML=`<div class="calendar-track">${view==='month'?monthView():view==='week'?weekView():dayView()}</div>`;wireEvents();syncUndoBtn()}
 function monthView(){
   let first=new Date(cursor.getFullYear(),cursor.getMonth(),1,12),start=startWeek(first);
   let last=new Date(cursor.getFullYear(),cursor.getMonth()+1,0,12),endWeekStart=startWeek(last);
@@ -475,6 +510,7 @@ function wireEvents(){
           if(d.pill)d.pill.remove();
           let nextStart=minToTime(d.newStart),nextEnd=minToTime(d.newEnd);
           if(nextStart!==d.eObj.start||nextEnd!==d.eObj.end||d.targetDate!==d.eObj.date){
+            pushUndo(`Termin „${d.eObj.title}“ verschoben`);
             data.events=data.events.map(x=>x.id===d.eObj.id?{...x,date:d.targetDate,start:nextStart,end:nextEnd}:x);
             selected=d.targetDate;
             cursor=parseDate(d.targetDate);
@@ -557,6 +593,7 @@ function wireEvents(){
         if(d.hoverCell)d.hoverCell.classList.remove('drop-target');
         if(d.ghost)d.ghost.remove();
         let movedDate=d.targetDate;
+        if(movedDate!==d.eObj.date){pushUndo(`Termin „${d.eObj.title}“ verschoben`);}
         data.events=data.events.map(x=>x.id===d.eObj.id?{...x,date:movedDate}:x);
         selected=movedDate;
         cursor=parseDate(movedDate);
@@ -614,6 +651,7 @@ function quickTimeShift(e){
     if(!e.allDay){
       let ns=swStart.getValue(),ne=swEnd.getValue();
       if(timeMin(ne)<=timeMin(ns)){alert('Die Endzeit muss nach der Startzeit liegen.');return}
+      pushUndo(`Zeit von „${e.title}“ geändert`);
       data.events=data.events.map(x=>x.id===e.id?{...x,start:ns,end:ne}:x);
       save();
     }
@@ -870,7 +908,7 @@ function updateTitleSuggestions(){
 titleInput.addEventListener('input',updateTitleSuggestions);
 titleInput.addEventListener('focus',updateTitleSuggestions);
 
-if(e.id)document.getElementById('deleteEvent').onclick=()=>{let x=data.events.find(x=>x.id===e.id);if(x){data.events=data.events.filter(x=>x.id!==e.id);data.trash.push({...x,deletedAt:Date.now()});save();closeModal();render()}};
+if(e.id)document.getElementById('deleteEvent').onclick=()=>{let x=data.events.find(x=>x.id===e.id);if(x){pushUndo(`Termin „${x.title}“ gelöscht`);data.events=data.events.filter(x=>x.id!==e.id);data.trash.push({...x,deletedAt:Date.now()});save();closeModal();render()}};
 form.onsubmit=ev=>{
   ev.preventDefault();
   let f=new FormData(form),allDay=f.has('allDay'),start=startWheel.getValue(),end=endWheel.getValue();
@@ -883,14 +921,15 @@ form.onsubmit=ev=>{
   if(Number.isFinite(customVal)&&customVal>=1&&customVal<=10080)remList.push(customVal);
   remList=[...new Set(remList.filter(n=>Number.isFinite(n)&&n>=0))].sort((a,b)=>a-b);
   let item={id:e.id||uid(),title:f.get('title').trim(),date:dStart,endDate:allDay?dEnd:dStart,start:allDay?'00:00':start,end:allDay?'23:59':end,allDay,color:f.get('color'),location:f.get('location').trim(),note:f.get('note').trim(),reminders:remList,reminder:remList.length?remList[0]:-1};
+  pushUndo(e.id?`Termin „${item.title}“ bearbeitet`:`Termin „${item.title}“ erstellt`);
   if(e.id)data.events=data.events.map(x=>x.id===e.id?item:x);else data.events.push(item);
   selected=item.date;cursor=parseDate(item.date);save();closeModal();render();
 };
 }
 function detail(id){let e=data.events.find(x=>x.id===id);if(!e)return;modal(`<div style="height:5px;background:${e.color};border-radius:5px;margin-bottom:16px"></div><div class="detail-head"><h2>${esc(e.title)}</h2><button type="button" class="trash-btn" id="deleteDetail" aria-label="Termin in den Papierkorb verschieben" title="In den Papierkorb verschieben">🗑</button></div><div class="detail-time-hero">${e.allDay?(eventEndISO(e)!==e.date?`Ganztägig · ${fmt(eventDate(e),{day:'numeric',month:'short'})}–${fmt(parseDate(eventEndISO(e)),{day:'numeric',month:'short'})}`:'Ganztägig'):`${esc(e.start)} – ${esc(e.end)}`}</div><div class="detail-meta">${(()=>{let s=eventDate(e),en=parseDate(eventEndISO(e));if(e.allDay&&eventEndISO(e)!==e.date){return `${fmt(s,{weekday:'long',day:'numeric',month:'long',year:'numeric'})} – ${fmt(en,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}`}return fmt(s,{weekday:'long',day:'numeric',month:'long',year:'numeric'})})()}</div>
-<div class="detail-meta">🔔 ${(()=>{let list=eventReminders(e);if(!list.length)return'Keine Erinnerung';return'Erinnerungen: '+list.map(fmtReminder).join(', ')})()}</div>${e.location?`<div class="detail-meta">⌖ ${esc(e.location)} <a class="maps-link" style="margin-left:8px;padding:5px 8px" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.location)}" target="_blank" rel="noopener noreferrer">Maps öffnen</a></div>`:''}${e.note?`<div class="detail-note">${esc(e.note)}</div>`:''}<div class="modal-actions"><div class="right-actions"><button class="primary" id="editDetail">Bearbeiten</button></div></div>`);document.getElementById('editDetail').onclick=()=>eventForm(e);document.getElementById('deleteDetail').onclick=()=>{data.events=data.events.filter(x=>x.id!==e.id);data.trash.push({...e,deletedAt:Date.now()});save();closeModal();render()}}
+<div class="detail-meta">🔔 ${(()=>{let list=eventReminders(e);if(!list.length)return'Keine Erinnerung';return'Erinnerungen: '+list.map(fmtReminder).join(', ')})()}</div>${e.location?`<div class="detail-meta">⌖ ${esc(e.location)} <a class="maps-link" style="margin-left:8px;padding:5px 8px" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.location)}" target="_blank" rel="noopener noreferrer">Maps öffnen</a></div>`:''}${e.note?`<div class="detail-note">${esc(e.note)}</div>`:''}<div class="modal-actions"><div class="right-actions"><button class="primary" id="editDetail">Bearbeiten</button></div></div>`);document.getElementById('editDetail').onclick=()=>eventForm(e);document.getElementById('deleteDetail').onclick=()=>{pushUndo(`Termin „${e.title}“ gelöscht`);data.events=data.events.filter(x=>x.id!==e.id);data.trash.push({...e,deletedAt:Date.now()});save();closeModal();render()}}
 function dayListBody(d){let items=visibleEvents(d).sort(sortEvents);return `<div class="day-list">${items.length?items.map(e=>`<div class="event-row"><button class="list-event" data-id="${e.id}"><span class="dot" style="--event-color:${e.color}"></span><span class="list-event-main"><span class="list-event-time">${e.allDay?'Ganztägig':`${esc(e.start)} – ${esc(e.end)}`}</span><span class="list-event-title">${esc(e.title)}</span></span></button><button class="trash-btn" data-delete-id="${e.id}" aria-label="Termin in den Papierkorb verschieben" title="In den Papierkorb verschieben">🗑</button></div>`).join(''):'<div class="empty">Keine Termine an diesem Tag.</div>'}</div>`}
-function wireDayListItems(getDate){document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>detail(b.dataset.id));document.querySelectorAll('[data-delete-id]').forEach(b=>b.onclick=()=>{let x=data.events.find(e=>e.id===b.dataset.deleteId);if(x){data.events=data.events.filter(e=>e.id!==x.id);data.trash.push({...x,deletedAt:Date.now()});save();let cur=getDate();let tr=document.getElementById('dayListTrack');if(tr){tr.innerHTML=dayListBody(parseDate(cur));wireDayListItems(getDate)}render()}})}
+function wireDayListItems(getDate){document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>detail(b.dataset.id));document.querySelectorAll('[data-delete-id]').forEach(b=>b.onclick=()=>{let x=data.events.find(e=>e.id===b.dataset.deleteId);if(x){pushUndo(`Termin „${x.title}“ gelöscht`);data.events=data.events.filter(e=>e.id!==x.id);data.trash.push({...x,deletedAt:Date.now()});save();let cur=getDate();let tr=document.getElementById('dayListTrack');if(tr){tr.innerHTML=dayListBody(parseDate(cur));wireDayListItems(getDate)}render()}})}
 function dayList(date){let curDate=date,d=parseDate(curDate);modal(`<h2 id="dayListHeading">${fmt(d,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</h2><div class="daylist-viewport" id="dayListViewport"><div class="daylist-track" id="dayListTrack">${dayListBody(d)}</div></div><div class="modal-actions"><div class="right-actions"><button class="primary" id="addDay">＋ Termin</button></div></div>`);document.getElementById('addDay').onclick=()=>newEvent(curDate);wireDayListItems(()=>curDate);let panel=document.querySelector('#modalRoot .modal'),vp=document.getElementById('dayListViewport'),track=document.getElementById('dayListTrack'),touch=null,animating=false;if(panel&&vp&&track){panel.addEventListener('touchstart',e=>{if(animating||e.touches.length!==1)return;touch={x:e.touches[0].clientX,y:e.touches[0].clientY,dx:0,dragging:false}},{passive:true});panel.addEventListener('touchmove',e=>{if(!touch||animating||e.touches.length!==1)return;let dx=e.touches[0].clientX-touch.x,dy=e.touches[0].clientY-touch.y;if(!touch.dragging&&Math.abs(dx)>8&&Math.abs(dx)>Math.abs(dy)*1.1)touch.dragging=true;if(!touch.dragging)return;touch.dx=dx;track.style.transition='none';track.style.transform=`translate3d(${dx}px,0,0)`},{passive:true});const finishSwipe=()=>{if(!touch)return;let st=touch;touch=null;if(!st.dragging){track.style.transition='';track.style.transform='';return}let threshold=Math.max(45,vp.clientWidth*.15);if(Math.abs(st.dx)>threshold){animating=true;let delta=st.dx<0?1:-1,w=vp.clientWidth||280,doneOut=false;const onOut=()=>{if(doneOut)return;doneOut=true;let next=addDays(parseDate(curDate),delta);curDate=dateISO(next);selected=curDate;cursor=new Date(next);render();if(!document.getElementById('dayListTrack')){animating=false;return}document.getElementById('dayListHeading').textContent=fmt(next,{weekday:'long',day:'numeric',month:'long',year:'numeric'});track.innerHTML=dayListBody(next);wireDayListItems(()=>curDate);track.style.transition='none';track.style.transform=`translate3d(${delta<0?w:-w}px,0,0)`;void track.offsetWidth;track.style.transition='transform 185ms cubic-bezier(.2,.7,.2,1)';track.style.transform='translate3d(0,0,0)';let doneIn=false;const onIn=()=>{if(doneIn)return;doneIn=true;track.style.transition='';track.style.transform='';animating=false};track.addEventListener('transitionend',onIn,{once:true});setTimeout(onIn,220)};track.style.transition='transform 170ms cubic-bezier(.2,.7,.2,1)';track.style.transform=`translate3d(${delta<0?-w:w}px,0,0)`;track.addEventListener('transitionend',onOut,{once:true});setTimeout(onOut,200)}else{track.style.transition='transform 150ms ease-out';track.style.transform='translate3d(0,0,0)';setTimeout(()=>{track.style.transition='';track.style.transform=''},170)}};panel.addEventListener('touchend',finishSwipe,{passive:true});panel.addEventListener('touchcancel',finishSwipe,{passive:true})}}
 function move(delta){if(view==='month')cursor=new Date(cursor.getFullYear(),cursor.getMonth()+delta,1,12);else cursor=addDays(cursor,delta*(view==='week'?7:1));render()}
 document.getElementById('todayBtn').onclick=()=>{cursor=new Date();selected=dateISO(cursor);data.selected=selected;save();render()};document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;render()});const themeBtnEl=document.getElementById('themeBtn');if(themeBtnEl)themeBtnEl.onclick=()=>{data.theme=data.theme==='dark'?'light':'dark';save();render()};
@@ -1043,6 +1082,7 @@ function openTrashModal(){
       let id=btn.dataset.restoreId;
       let found=data.trash.find(x=>x.id===id);
       if(found){
+        pushUndo(`Termin „${found.title||'Termin'}“ wiederhergestellt`);
         let {deletedAt,...clean}=found;
         data.events.push(clean);
         data.trash=data.trash.filter(x=>x.id!==id);
@@ -1056,6 +1096,8 @@ function openTrashModal(){
   document.querySelectorAll('[data-purge-id]').forEach(btn=>{
     btn.onclick=()=>{
       let id=btn.dataset.purgeId;
+      let purged=data.trash.find(x=>x.id===id);
+      pushUndo(`„${(purged&&purged.title)||'Eintrag'}“ endgültig gelöscht`);
       data.trash=data.trash.filter(x=>x.id!==id);
       save();
       openTrashModal();
@@ -1065,6 +1107,7 @@ function openTrashModal(){
   let emptyBtn=document.getElementById('emptyTrashBtn');
   if(emptyBtn){
     emptyBtn.onclick=()=>{
+      pushUndo('Papierkorb geleert');
       data.trash=[];
       save();
       openTrashModal();
@@ -1157,6 +1200,7 @@ function openBackupModal(){
           closeModal();
           showNotice(`${added} Termine importiert und zusammengeführt.`);
         }else{
+          pushUndo('Backup importiert');
           data.events=incomingEvents.filter(item=>item&&item.title&&item.date);
           data.trash=incomingTrash;
           if(parsed.theme==='light'||parsed.theme==='dark')data.theme=parsed.theme;
@@ -1237,6 +1281,18 @@ function openMenuModal(){
   });
 }
 
+const undoBtnEl=document.getElementById('undoBtn');
+if(undoBtnEl)undoBtnEl.onclick=undoLast;
+document.addEventListener('keydown',ev=>{
+  if((ev.metaKey||ev.ctrlKey)&&ev.key.toLowerCase()==='z'&&!ev.shiftKey){
+    let tag=(ev.target&&ev.target.tagName)||'';
+    if(tag!=='INPUT'&&tag!=='TEXTAREA'&&!ev.target.isContentEditable&&undoStack.length){
+      ev.preventDefault();
+      undoLast();
+    }
+  }
+});
+syncUndoBtn();
 const menuBtnEl=document.getElementById('menuBtn');
 if(menuBtnEl)menuBtnEl.onclick=openMenuModal;
 
