@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.1.24</title>
+<title>ORBIT Calendar · V1.1.25</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -54,7 +54,7 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 
 
 .eventblock,.event-chip{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.eventblock{touch-action:none}
+.eventblock{touch-action:pan-y}
 .eventblock.dragging-ev{opacity:.92;z-index:12;box-shadow:0 12px 28px #0008;outline:2px solid var(--accent);cursor:grabbing;transition:none!important}
 .drag-time-pill{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:var(--accent);color:#242722;font-size:13px;font-weight:750;padding:6px 14px;border-radius:999px;z-index:40;box-shadow:0 8px 24px #0006;pointer-events:none;letter-spacing:.02em;white-space:nowrap}
 .event-chip.dragging-chip{opacity:.45;outline:1.5px dashed var(--accent)}
@@ -202,22 +202,36 @@ function wireEvents(){
       }else detail(el.dataset.event);
     });
 
-        // Immediate responsive drag in Day View & Week View (vertical time move + auto-scroll + optional day column in week view)
+            // Deliberate drag in Day View & Week View: allows normal scrolling unless dragged intentionally
     if((view==='day'||view==='week')&&el.classList.contains('eventblock')){
       let drag=null,autoScrollTimer=null,lastTouch=null;
       const stopAutoScroll=()=>{if(autoScrollTimer){clearInterval(autoScrollTimer);autoScrollTimer=null}};
+      const activateDrag=()=>{
+        if(!drag||drag.active)return;
+        drag.active=true;
+        el.style.touchAction='none';
+        if(drag.scroller)drag.scroller.classList.add('dragging-lock');
+        drag.startScrollTop=drag.scroller?drag.scroller.scrollTop:0;
+        if(navigator.vibrate)try{navigator.vibrate(20)}catch{}
+        let pill=document.createElement('div');
+        pill.className='drag-time-pill';
+        pill.textContent=`${drag.eObj.start} – ${drag.eObj.end}`;
+        document.body.appendChild(pill);
+        drag.pill=pill;
+        el.classList.add('dragging-ev');
+        el.style.left='4px';
+        el.style.width='calc(100% - 8px)';
+      };
       const updateDragPosition=(touchPt)=>{
         if(!drag||!touchPt)return;
         let scrollDiff=drag.scroller?(drag.scroller.scrollTop-drag.startScrollTop):0;
         let dy=(touchPt.clientY-drag.startY)+scrollDiff;
-        // 1px = 1min, snap to 15-minute increments
         let rawMins=drag.origStart+dy;
         let snappedStart=Math.round(rawMins/15)*15;
         snappedStart=Math.max(0,Math.min(24*60-drag.dur,snappedStart));
         let snappedEnd=snappedStart+drag.dur;
         drag.newStart=snappedStart;
         drag.newEnd=snappedEnd;
-        drag.movedPx=Math.max(drag.movedPx,Math.hypot(touchPt.clientX-drag.startX,touchPt.clientY-drag.startY));
         let newTop=snappedStart-drag.minHour*60;
         el.style.top=newTop+'px';
         let label=`${minToTime(snappedStart)} – ${minToTime(snappedEnd)}`;
@@ -242,25 +256,34 @@ function wireEvents(){
         let container=el.closest('.day-canvas')||scroller;
         let timesEl=view==='day'?document.querySelector('.day-times .day-time'):document.querySelector('.weekview .time-label');
         let minHour=timesEl?parseInt(timesEl.textContent,10):6;
-        if(scroller)scroller.classList.add('dragging-lock');
         let startScrollTop=scroller?scroller.scrollTop:0;
-        let pill=document.createElement('div');
-        pill.className='drag-time-pill';
-        pill.textContent=`${eObj.start} – ${eObj.end}`;
-        document.body.appendChild(pill);
-        el.classList.add('dragging-ev');
-        el.style.left='4px';
-        el.style.width='calc(100% - 8px)';
         lastTouch=t;
-        drag={eObj,startY:t.clientY,startX:t.clientX,startTop,origStart,dur,minHour,pill,newStart:origStart,newEnd:origEnd,targetDate:eObj.date,container,scroller,startScrollTop,movedPx:0};
+        drag={eObj,startY:t.clientY,startX:t.clientX,startTop,origStart,dur,minHour,pill:null,newStart:origStart,newEnd:origEnd,targetDate:eObj.date,container,scroller,startScrollTop,movedPx:0,active:false,holdTimer:null};
+        drag.holdTimer=setTimeout(()=>{
+          if(!drag||drag.active)return;
+          if(drag.movedPx<=8)activateDrag();
+        },220);
       },{passive:true});
 
       el.addEventListener('touchmove',ev=>{
         if(!drag)return;
-        ev.preventDefault();
-        ev.stopPropagation();
         let t=ev.touches[0];
         lastTouch=t;
+        let dist=Math.hypot(t.clientX-drag.startX,t.clientY-drag.startY);
+        drag.movedPx=Math.max(drag.movedPx,dist);
+        if(!drag.active){
+          // Distinguish horizontal / deliberate time-shift pull vs quick vertical scroll finger
+          let absDx=Math.abs(t.clientX-drag.startX);
+          let absDy=Math.abs(t.clientY-drag.startY);
+          if(absDx>10||(dist>14&&absDx>=absDy*0.65)){
+            if(drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
+            activateDrag();
+          }else{
+            return;
+          }
+        }
+        ev.preventDefault();
+        ev.stopPropagation();
         updateDragPosition(t);
         if(drag.scroller){
           let rect=drag.scroller.getBoundingClientRect();
@@ -293,20 +316,22 @@ function wireEvents(){
       const endDayDrag=()=>{
         stopAutoScroll();
         lastTouch=null;
+        el.style.touchAction='pan-y';
         if(!drag)return;
+        if(drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
         let d=drag;drag=null;
-        if(d.movedPx>6){suppressClickUntil=Date.now()+400}
-        if(d.scroller)d.scroller.classList.remove('dragging-lock');
-        el.classList.remove('dragging-ev');
-        if(d.pill)d.pill.remove();
-        let nextStart=minToTime(d.newStart),nextEnd=minToTime(d.newEnd);
-        if(nextStart!==d.eObj.start||nextEnd!==d.eObj.end||d.targetDate!==d.eObj.date){
-          data.events=data.events.map(x=>x.id===d.eObj.id?{...x,date:d.targetDate,start:nextStart,end:nextEnd}:x);
-          selected=d.targetDate;
-          cursor=parseDate(d.targetDate);
-          save();
-        }else if(d.movedPx<=6){
-          detail(d.eObj.id);
+        if(d.active){
+          suppressClickUntil=Date.now()+400;
+          if(d.scroller)d.scroller.classList.remove('dragging-lock');
+          el.classList.remove('dragging-ev');
+          if(d.pill)d.pill.remove();
+          let nextStart=minToTime(d.newStart),nextEnd=minToTime(d.newEnd);
+          if(nextStart!==d.eObj.start||nextEnd!==d.eObj.end||d.targetDate!==d.eObj.date){
+            data.events=data.events.map(x=>x.id===d.eObj.id?{...x,date:d.targetDate,start:nextStart,end:nextEnd}:x);
+            selected=d.targetDate;
+            cursor=parseDate(d.targetDate);
+            save();
+          }
         }
       };
       el.addEventListener('touchend',endDayDrag,{passive:true});
