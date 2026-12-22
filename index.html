@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.2.14</title>
+<title>ORBIT Calendar · V1.2.15</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -246,12 +246,113 @@ function eventSpanDays(e){
   let diff=Math.round((en-s)/(1000*60*60*24));
   return Math.max(0,diff);
 }
-function visibleEvents(date){
-  let iso=dateISO(date);
-  return data.events.filter(e=>{
+function normalizeRecurrence(e){
+  let freq=(e&&e.repeatFreq)||'none';
+  if(!['none','daily','weekly','monthly','yearly'].includes(freq))freq='none';
+  let interval=Math.max(1,parseInt(e&&e.repeatInterval,10)||1);
+  let until=(e&&e.repeatUntil)||eventEndISO(e)||e.date;
+  return {freq,interval,until};
+}
+
+function expandEventOnDate(e, targetDate){
+  let tISO=dateISO(targetDate);
+  let baseStart=parseDate(e.date);
+  let spanDays=eventSpanDays(e);
+  let rec=normalizeRecurrence(e);
+  if(rec.freq==='none'){
     let en=eventEndISO(e);
-    return e.date<=iso&&iso<=en;
-  });
+    if(e.date<=tISO&&tISO<=en)return e;
+    return null;
+  }
+  if(tISO<e.date)return null;
+  if(rec.until&&tISO>rec.until)return null;
+
+  let occStartDate=null;
+  if(rec.freq==='daily'){
+    let diffDays=Math.floor((targetDate-baseStart)/(1000*60*60*24));
+    let k=Math.floor(diffDays/rec.interval);
+    if(k<0)return null;
+    occStartDate=addDays(baseStart,k*rec.interval);
+  }else if(rec.freq==='weekly'){
+    let diffDays=Math.floor((targetDate-baseStart)/(1000*60*60*24));
+    let stepDays=rec.interval*7;
+    let k=Math.floor(diffDays/stepDays);
+    if(k<0)return null;
+    occStartDate=addDays(baseStart,k*stepDays);
+  }else if(rec.freq==='monthly'){
+    let monthsDiff=(targetDate.getFullYear()-baseStart.getFullYear())*12+(targetDate.getMonth()-baseStart.getMonth());
+    let k=Math.floor(monthsDiff/rec.interval);
+    if(k<0)return null;
+    for(let candK=k;candK>=Math.max(0,k-1);candK--){
+      let totalM=baseStart.getMonth()+candK*rec.interval;
+      let y=baseStart.getFullYear()+Math.floor(totalM/12);
+      let m=((totalM%12)+12)%12;
+      let maxDay=new Date(y,m+1,0).getDate();
+      let dayNum=Math.min(baseStart.getDate(),maxDay);
+      let cand=new Date(y,m,dayNum,12);
+      let candEnd=addDays(cand,spanDays);
+      if(dateISO(cand)<=tISO&&tISO<=dateISO(candEnd)){
+        occStartDate=cand;
+        break;
+      }
+    }
+    if(!occStartDate){
+      let totalM=baseStart.getMonth()+k*rec.interval;
+      let y=baseStart.getFullYear()+Math.floor(totalM/12);
+      let m=((totalM%12)+12)%12;
+      let maxDay=new Date(y,m+1,0).getDate();
+      let dayNum=Math.min(baseStart.getDate(),maxDay);
+      occStartDate=new Date(y,m,dayNum,12);
+    }
+  }else if(rec.freq==='yearly'){
+    let yearsDiff=targetDate.getFullYear()-baseStart.getFullYear();
+    let k=Math.floor(yearsDiff/rec.interval);
+    if(k<0)return null;
+    for(let candK=k;candK>=Math.max(0,k-1);candK--){
+      let y=baseStart.getFullYear()+candK*rec.interval;
+      let m=baseStart.getMonth();
+      let maxDay=new Date(y,m+1,0).getDate();
+      let dayNum=Math.min(baseStart.getDate(),maxDay);
+      let cand=new Date(y,m,dayNum,12);
+      let candEnd=addDays(cand,spanDays);
+      if(dateISO(cand)<=tISO&&tISO<=dateISO(candEnd)){
+        occStartDate=cand;
+        break;
+      }
+    }
+    if(!occStartDate){
+      let y=baseStart.getFullYear()+k*rec.interval;
+      let m=baseStart.getMonth();
+      let maxDay=new Date(y,m+1,0).getDate();
+      let dayNum=Math.min(baseStart.getDate(),maxDay);
+      occStartDate=new Date(y,m,dayNum,12);
+    }
+  }
+
+  if(!occStartDate)return null;
+  let occStartISO=dateISO(occStartDate);
+  let occEndISO=dateISO(addDays(occStartDate,spanDays));
+  if(occStartISO<e.date)return null;
+  if(rec.until&&occStartISO>rec.until)return null;
+  if(tISO<occStartISO||tISO>occEndISO)return null;
+
+  if(occStartISO===e.date&&occEndISO===eventEndISO(e))return e;
+  return {
+    ...e,
+    date:occStartISO,
+    endDate:occEndISO,
+    _seriesId:e.id,
+    _occDate:occStartISO
+  };
+}
+
+function visibleEvents(date){
+  let out=[];
+  for(let e of data.events){
+    let inst=expandEventOnDate(e,date);
+    if(inst)out.push(inst);
+  }
+  return out;
 }
 
 
@@ -1227,6 +1328,18 @@ modal(`<h2>${headingTxt}</h2><form id="eventForm"><div class="formgrid">
 <div class="field ${e.allDay?'hidden':''}" id="endWheelField"><label>ENDE</label><div id="endWheel"></div></div>
 <div class="field ${e.allDay?'full':''}" id="allDayCheckField"><label><input type="checkbox" name="allDay" ${e.allDay?'checked':''} style="width:auto"> Ganztägiger Termin (mehrere Tage möglich)</label></div>
 <div class="field full ${e.allDay?'':'hidden'}" id="allDayColorField"><label>FARBE</label><button type="button" class="subbtn color-toggle" id="toggleColorsAD"><span class="color-preview" id="colorPreviewAD" style="--chosen-color:${e.color}"></span><span id="colorToggleTextAD">Farbe ändern</span><span aria-hidden="true">⌄</span></button><div class="swatches color-options hidden" id="colorOptionsAD">${palette.map(c=>`<button type="button" class="swatch ${c===e.color?'active':''}" data-color="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}<input type="color" id="customColorAD" value="${e.color}" title="Eigene Farbe" style="width:40px;height:32px;padding:2px"></div></div>
+${(()=>{
+  let rec=normalizeRecurrence(e);
+  let defaultUntil=rec.until||dateISO(addDays(parseDate(e.date||'2026-12-22'),30));
+  return `<div class="field"><label>WIEDERHOLUNG</label><select name="repeatFreq" id="repeatFreqSel">
+    <option value="none" ${rec.freq==='none'?'selected':''}>Keine Wiederholung</option>
+    <option value="daily" ${rec.freq==='daily'?'selected':''}>Jeden Tag</option>
+    <option value="weekly" ${rec.freq==='weekly'?'selected':''}>Jede Woche</option>
+    <option value="monthly" ${rec.freq==='monthly'?'selected':''}>Jeden Monat</option>
+    <option value="yearly" ${rec.freq==='yearly'?'selected':''}>Jedes Jahr</option>
+  </select></div>
+  <div class="field ${rec.freq==='none'?'hidden':''}" id="repeatUntilField"><label>WIEDERHOLEN BIS</label><input type="date" name="repeatUntil" id="repeatUntilInp" value="${defaultUntil}"></div>`;
+})()}
 <div class="field full"><label>ERINNERUNGEN (MEHRERE WÄHLBAR + EIGENE MINUTEN)</label>
 <div class="rem-multi" id="remPresets">${(()=>{
   let cur=eventReminders(e);
@@ -1326,6 +1439,20 @@ form.elements.allDay.onchange=()=>{
   }
 };
 form.elements.allDay.dispatchEvent(new Event('change'));
+let repeatFreqSel=document.getElementById('repeatFreqSel');
+let repeatUntilField=document.getElementById('repeatUntilField');
+let repeatUntilInp=document.getElementById('repeatUntilInp');
+if(repeatFreqSel&&repeatUntilField){
+  repeatFreqSel.onchange=()=>{
+    let active=repeatFreqSel.value!=='none';
+    repeatUntilField.classList.toggle('hidden',!active);
+    if(active&&repeatUntilInp&&(!repeatUntilInp.value||repeatUntilInp.value<startDateInp.value)){
+      let base=parseDate(startDateInp.value||dateISO(new Date()));
+      let addD=repeatFreqSel.value==='daily'?14:(repeatFreqSel.value==='weekly'?56:(repeatFreqSel.value==='monthly'?180:365));
+      repeatUntilInp.value=dateISO(addDays(base,addD));
+    }
+  };
+}
 
 let titleInput=document.getElementById('eventTitleInput'),suggestBox=document.getElementById('titleSuggestions');
 function applyTemplateEvent(tpl){
@@ -1388,22 +1515,30 @@ form.onsubmit=ev=>{
   let dStart=f.get('date');
   let dEnd=allDay?(f.get('endDate')||dStart):dStart;
   if(allDay&&dEnd<dStart){alert('Das Bis-Datum darf nicht vor dem Von-Datum liegen.');return}
+  let repeatFreq=f.get('repeatFreq')||'none';
+  let repeatUntil=f.get('repeatUntil')||dEnd;
+  if(repeatFreq!=='none'&&repeatUntil<dStart){alert('Das Ende der Wiederholung darf nicht vor dem Startdatum liegen.');return}
   let remList=[...form.querySelectorAll('input[name="remPreset"]:checked')].map(x=>Number(x.value));
   let customVal=parseInt(document.getElementById('remCustomMin').value,10);
   if(Number.isFinite(customVal)&&customVal>=1&&customVal<=10080)remList.push(customVal);
   remList=[...new Set(remList.filter(n=>Number.isFinite(n)&&n>=0))].sort((a,b)=>a-b);
-  let item={id:e.id||uid(),title:f.get('title').trim(),date:dStart,endDate:allDay?dEnd:dStart,start:allDay?'00:00':start,end:allDay?'23:59':end,allDay,color:f.get('color'),location:f.get('location').trim(),note:f.get('note').trim(),reminders:remList,reminder:remList.length?remList[0]:-1};
+  let item={id:e.id||uid(),title:f.get('title').trim(),date:dStart,endDate:allDay?dEnd:dStart,start:allDay?'00:00':start,end:allDay?'23:59':end,allDay,color:f.get('color'),location:f.get('location').trim(),note:f.get('note').trim(),repeatFreq,repeatInterval:1,repeatUntil:repeatFreq==='none'?'':repeatUntil,reminders:remList,reminder:remList.length?remList[0]:-1};
   pushUndo(isDup?`Termin „${item.title}“ dupliziert`:(e.id?`Termin „${item.title}“ bearbeitet`:`Termin „${item.title}“ erstellt`));
   if(e.id)data.events=data.events.map(x=>x.id===e.id?item:x);else data.events.push(item);
   selected=item.date;cursor=parseDate(item.date);save();closeModal();render();
 };
 }
 function detail(id){let e=data.events.find(x=>x.id===id);if(!e)return;modal(`<div style="height:5px;background:${e.color};border-radius:5px;margin-bottom:16px"></div><div class="detail-head"><h2>${esc(e.title)}</h2><button type="button" class="trash-btn" id="deleteDetail" aria-label="Termin in den Papierkorb verschieben" title="In den Papierkorb verschieben">🗑</button></div><div class="detail-time-hero">${e.allDay?(eventEndISO(e)!==e.date?`Ganztägig · ${fmt(eventDate(e),{day:'numeric',month:'short'})}–${fmt(parseDate(eventEndISO(e)),{day:'numeric',month:'short'})}`:'Ganztägig'):`${esc(e.start)} – ${esc(e.end)}`}</div><div class="detail-meta">${(()=>{let s=eventDate(e),en=parseDate(eventEndISO(e));if(e.allDay&&eventEndISO(e)!==e.date){return `${fmt(s,{weekday:'long',day:'numeric',month:'long',year:'numeric'})} – ${fmt(en,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}`}return fmt(s,{weekday:'long',day:'numeric',month:'long',year:'numeric'})})()}</div>
+<div class="detail-meta">🔁 ${(()=>{let rec=normalizeRecurrence(e);if(rec.freq==='none')return'Einmaliger Termin';let map={daily:'Jeden Tag',weekly:'Jede Woche',monthly:'Jeden Monat',yearly:'Jedes Jahr'};return`Wiederholung: ${map[rec.freq]||rec.freq} (bis ${fmtDMY(rec.until||e.date)})`})()}</div>
 <div class="detail-meta">🔔 ${(()=>{let list=eventReminders(e);if(!list.length)return'Keine Erinnerung';return'Erinnerungen: '+list.map(fmtReminder).join(', ')})()}</div>${e.location?`<div class="detail-meta">⌖ ${esc(e.location)} <a class="maps-link" style="margin-left:8px;padding:5px 8px" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.location)}" target="_blank" rel="noopener noreferrer">Maps öffnen</a></div>`:''}${e.note?`<div class="detail-note">${esc(e.note)}</div>`:''}<div class="modal-actions"><div class="right-actions"><button type="button" class="subbtn" id="duplicateDetail">Duplizieren</button><button class="primary" id="editDetail">Bearbeiten</button></div></div>`);document.getElementById('editDetail').onclick=()=>eventForm(e);
 document.getElementById('duplicateDetail').onclick=()=>{
-  let srcCopy={...e};
-  closeModal();
-  startDuplicatePlacement(srcCopy);
+  let srcCopy={...e,id:null};
+  if(!srcCopy.repeatFreq||srcCopy.repeatFreq==='none'){
+    srcCopy.repeatFreq='weekly';
+    srcCopy.repeatInterval=1;
+    srcCopy.repeatUntil=dateISO(addDays(parseDate(srcCopy.date),56));
+  }
+  eventForm(srcCopy,{isDuplicate:true});
 };document.getElementById('deleteDetail').onclick=()=>{pushUndo(`Termin „${e.title}“ gelöscht`);data.events=data.events.filter(x=>x.id!==e.id);data.trash.push({...e,deletedAt:Date.now()});save();closeModal();render()}}
 function dayListBody(d){let items=visibleEvents(d).sort(sortEvents);return `<div class="day-list">${items.length?items.map(e=>`<div class="event-row"><button class="list-event" data-id="${e.id}"><span class="dot" style="--event-color:${e.color}"></span><span class="list-event-main"><span class="list-event-time">${e.allDay?'Ganztägig':`${esc(e.start)} – ${esc(e.end)}`}</span><span class="list-event-title">${esc(e.title)}</span></span></button><button class="trash-btn" data-delete-id="${e.id}" aria-label="Termin in den Papierkorb verschieben" title="In den Papierkorb verschieben">🗑</button></div>`).join(''):'<div class="empty">Keine Termine an diesem Tag.</div>'}</div>`}
 function wireDayListItems(getDate){document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>detail(b.dataset.id));document.querySelectorAll('[data-delete-id]').forEach(b=>b.onclick=()=>{let x=data.events.find(e=>e.id===b.dataset.deleteId);if(x){pushUndo(`Termin „${x.title}“ gelöscht`);data.events=data.events.filter(e=>e.id!==x.id);data.trash.push({...x,deletedAt:Date.now()});save();let cur=getDate();let tr=document.getElementById('dayListTrack');if(tr){tr.innerHTML=dayListBody(parseDate(cur));wireDayListItems(getDate)}render()}})}
