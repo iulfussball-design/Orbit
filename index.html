@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.2.4</title>
+<title>ORBIT Calendar · V1.2.5</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -58,6 +58,7 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 
 .eventblock,.event-chip{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .eventblock{touch-action:pan-y}
+.eventblock.holding-ev{outline:2px dashed color-mix(in srgb,var(--accent) 75%,transparent);transform:scale(1.015);transition:transform .12s ease}
 .eventblock.dragging-ev{opacity:.96;z-index:12;box-shadow:0 0 0 3px var(--accent),0 0 18px var(--accent),0 14px 30px #0009;outline:2px solid var(--accent);transform:scale(1.03);cursor:grabbing;transition:box-shadow .15s,transform .15s!important}
 .drag-time-pill{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:var(--accent);color:#242722;font-size:13px;font-weight:750;padding:6px 14px;border-radius:999px;z-index:40;box-shadow:0 8px 24px #0006;pointer-events:none;letter-spacing:.02em;white-space:nowrap}
 .event-chip.dragging-chip{opacity:.45;outline:1.5px dashed var(--accent)}
@@ -328,13 +329,15 @@ function wireEvents(){
       }else detail(el.dataset.event);
     });
 
-            // Deliberate long-press drag (~1.8s) in Day View & Week View
+            // Deliberate long-press drag (~1.4s) in Day View & Week View
     if((view==='day'||view==='week')&&el.classList.contains('eventblock')){
-      let drag=null,autoScrollTimer=null,lastPt=null;
+      let drag=null,autoScrollTimer=null,lastPt=null,lastStartTs=0;
+      el.addEventListener('contextmenu',ev=>ev.preventDefault());
       const stopAutoScroll=()=>{if(autoScrollTimer){clearInterval(autoScrollTimer);autoScrollTimer=null}};
       const activateDrag=()=>{
         if(!drag||drag.active)return;
         drag.active=true;
+        el.classList.remove('holding-ev');
         el.style.touchAction='none';
         if(drag.colEl)drag.colEl.style.touchAction='none';
         if(drag.scroller){
@@ -378,6 +381,9 @@ function wireEvents(){
         if(drag.pill)drag.pill.textContent=label;
       };
       const beginPress=(clientX,clientY)=>{
+        let nowTs=Date.now();
+        if(nowTs-lastStartTs<250&&drag)return;
+        lastStartTs=nowTs;
         let eObj=data.events.find(x=>x.id===el.dataset.event);
         if(!eObj||eObj.allDay)return;
         if(drag&&drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
@@ -389,11 +395,12 @@ function wireEvents(){
         if(!Number.isFinite(minHour))minHour=6;
         let startScrollTop=scroller?scroller.scrollTop:0;
         lastPt={clientX,clientY};
+        el.classList.add('holding-ev');
         drag={eObj,startY:clientY,startX:clientX,startTop,origStart,dur,minHour,pill:null,newStart:origStart,newEnd:origEnd,targetDate:eObj.date,colEl,scroller,startScrollTop,movedPx:0,active:false,holdTimer:null};
         drag.holdTimer=setTimeout(()=>{
           if(!drag||drag.active)return;
-          if(drag.movedPx<=18)activateDrag();
-        },1800);
+          if(drag.movedPx<=24)activateDrag();
+        },1400);
       };
       const movePress=(clientX,clientY,ev)=>{
         if(!drag)return;
@@ -401,7 +408,10 @@ function wireEvents(){
         let dist=Math.hypot(clientX-drag.startX,clientY-drag.startY);
         drag.movedPx=Math.max(drag.movedPx,dist);
         if(!drag.active){
-          if(dist>18&&drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
+          if(dist>24){
+            if(drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
+            el.classList.remove('holding-ev');
+          }
           return;
         }
         if(ev&&ev.cancelable)ev.preventDefault();
@@ -437,6 +447,7 @@ function wireEvents(){
       const endPress=()=>{
         stopAutoScroll();
         lastPt=null;
+        el.classList.remove('holding-ev');
         el.style.touchAction='pan-y';
         if(!drag)return;
         if(drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
