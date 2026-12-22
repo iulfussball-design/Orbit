@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.2.2</title>
+<title>ORBIT Calendar · V1.2.3</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -58,7 +58,7 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 
 .eventblock,.event-chip{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .eventblock{touch-action:pan-y}
-.eventblock.dragging-ev{opacity:.92;z-index:12;box-shadow:0 12px 28px #0008;outline:2px solid var(--accent);cursor:grabbing;transition:none!important}
+.eventblock.dragging-ev{opacity:.96;z-index:12;box-shadow:0 0 0 3px var(--accent),0 0 18px var(--accent),0 14px 30px #0009;outline:2px solid var(--accent);transform:scale(1.03);cursor:grabbing;transition:box-shadow .15s,transform .15s!important}
 .drag-time-pill{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:var(--accent);color:#242722;font-size:13px;font-weight:750;padding:6px 14px;border-radius:999px;z-index:40;box-shadow:0 8px 24px #0006;pointer-events:none;letter-spacing:.02em;white-space:nowrap}
 .event-chip.dragging-chip{opacity:.45;outline:1.5px dashed var(--accent)}
 .daycell.drop-target{background:color-mix(in srgb,var(--accent) 24%,var(--panel))!important;outline:2px solid var(--accent);outline-offset:-2px}
@@ -127,6 +127,19 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 .menu-item-left{display:flex;align-items:center;gap:10px;min-width:0}
 .menu-item-sub{font-size:11.5px;color:var(--muted)}
 .menu-badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--accent);flex:none}
+
+.menu-backdrop{position:fixed;inset:0;background:#0006;z-index:35;opacity:0;pointer-events:none;transition:opacity .2s ease}
+.menu-backdrop.open{opacity:1;pointer-events:auto}
+.menu-drawer{position:fixed;top:0;right:0;bottom:0;width:min(310px,84vw);background:var(--panel);border-left:1px solid var(--line);box-shadow:-16px 0 40px #0006;z-index:36;padding:calc(16px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;transform:translateX(100%);transition:transform .22s cubic-bezier(.2,.75,.25,1)}
+.menu-drawer.open{transform:translateX(0)}
+.menu-drawer-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.menu-drawer-head h2{font:20px Georgia,serif;font-weight:400;margin:0}
+.trash-row{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:10px 11px;min-width:0}
+.trash-row-top{display:flex;align-items:center;gap:9px;min-width:0}
+.trash-row-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.trash-row-date{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trash-row-title{font-size:14px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
+.trash-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px}
 </style>
 </head>
 <body>
@@ -374,8 +387,8 @@ function wireEvents(){
         drag={eObj,startY:t.clientY,startX:t.clientX,startTop,origStart,dur,minHour,pill:null,newStart:origStart,newEnd:origEnd,targetDate:eObj.date,container,scroller,startScrollTop,movedPx:0,active:false,holdTimer:null};
         drag.holdTimer=setTimeout(()=>{
           if(!drag||drag.active)return;
-          if(drag.movedPx<=8)activateDrag();
-        },220);
+          if(drag.movedPx<=10)activateDrag();
+        },1900);
       },{passive:true});
 
       el.addEventListener('touchmove',ev=>{
@@ -385,15 +398,9 @@ function wireEvents(){
         let dist=Math.hypot(t.clientX-drag.startX,t.clientY-drag.startY);
         drag.movedPx=Math.max(drag.movedPx,dist);
         if(!drag.active){
-          // Distinguish horizontal / deliberate time-shift pull vs quick vertical scroll finger
-          let absDx=Math.abs(t.clientX-drag.startX);
-          let absDy=Math.abs(t.clientY-drag.startY);
-          if(absDx>10||(dist>14&&absDx>=absDy*0.65)){
-            if(drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
-            activateDrag();
-          }else{
-            return;
-          }
+          // If the user moves finger while scrolling/swiping, cancel the long-press timer immediately
+          if(dist>10&&drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
+          return;
         }
         ev.preventDefault();
         ev.stopPropagation();
@@ -962,16 +969,18 @@ function openTrashModal(){
     return data.trash.slice().reverse().map(item=>{
       let metaDate=fmtDMY(item.date||'');
       let metaTime=item.allDay?'Ganztägig':`${esc(item.start||'')}–${esc(item.end||'')}`;
-      return `<div class="event-row">
-        <div class="list-event" style="cursor:default">
+      return `<div class="trash-row">
+        <div class="trash-row-top">
           <span class="dot" style="--event-color:${item.color||palette[0]}"></span>
-          <span class="list-event-main">
-            <span class="list-event-time">${esc(metaDate)} · ${metaTime}</span>
-            <span class="list-event-title">${esc(item.title||'Ohne Titel')}</span>
-          </span>
+          <div class="trash-row-main">
+            <span class="trash-row-title">${esc(item.title||'Ohne Titel')}</span>
+            <span class="trash-row-date">${esc(metaDate)} · ${metaTime}</span>
+          </div>
         </div>
-        <button type="button" class="subbtn" data-restore-id="${esc(item.id)}" style="padding:6px 9px;font-size:12px">Wiederherstellen</button>
-        <button type="button" class="trash-btn" data-purge-id="${esc(item.id)}" aria-label="Endgültig löschen" title="Endgültig löschen">✕</button>
+        <div class="trash-row-actions">
+          <button type="button" class="subbtn" data-restore-id="${esc(item.id)}" style="padding:5px 10px;font-size:12px">Wiederherstellen</button>
+          <button type="button" class="trash-btn" data-purge-id="${esc(item.id)}" aria-label="Endgültig löschen" title="Endgültig löschen">✕</button>
+        </div>
       </div>`;
     }).join('');
   };
@@ -1117,42 +1126,68 @@ function openBackupModal(){
   };
 }
 
+function closeMenuDrawer(){
+  let bd=document.getElementById('menuBackdrop');
+  let dr=document.getElementById('menuDrawer');
+  if(bd)bd.classList.remove('open');
+  if(dr)dr.classList.remove('open');
+}
+
 function openMenuModal(){
   ensureTrash();
   let trCount=(data.trash||[]).length;
   let themeLabel=data.theme==='light'?'Hell (auf Dunkel wechseln)':'Dunkel (auf Hell wechseln)';
-  let notifStatus=('Notification'in window&&Notification.permission==='granted')?'Aktiv':'Prüfen / Aktivieren';
-  modal(`<h2>Menü</h2>
-    <div class="menu-list">
+  let notifStatus=('Notification'in window&&Notification.permission==='granted')?'Aktiv':'Prüfen';
+  let bd=document.getElementById('menuBackdrop');
+  let dr=document.getElementById('menuDrawer');
+  if(!bd){
+    bd=document.createElement('div');
+    bd.id='menuBackdrop';
+    bd.className='menu-backdrop';
+    bd.onclick=closeMenuDrawer;
+    document.body.appendChild(bd);
+  }
+  if(!dr){
+    dr=document.createElement('aside');
+    dr.id='menuDrawer';
+    dr.className='menu-drawer';
+    document.body.appendChild(dr);
+  }
+  dr.innerHTML=`
+    <div class="menu-drawer-head">
+      <h2>Menü</h2>
+      <button type="button" class="iconbtn" id="closeDrawerBtn" aria-label="Menü schließen" style="width:32px;height:32px;font-size:16px">✕</button>
+    </div>
+    <div class="menu-list" style="margin-top:0">
       <button type="button" class="menu-item-btn" id="menuTrash">
-        <span class="menu-item-left"><span>🗑</span><span><strong>Papierkorb</strong><span class="menu-item-sub" style="display:block">Gelöschte Termine ansehen & wiederherstellen</span></span></span>
+        <span class="menu-item-left"><span>🗑</span><span><strong>Papierkorb</strong><span class="menu-item-sub" style="display:block">Gelöschte Termine</span></span></span>
         <span class="menu-badge">${trCount}</span>
       </button>
       <button type="button" class="menu-item-btn" id="menuBackup">
-        <span class="menu-item-left"><span>⤓</span><span><strong>Backup & Daten</strong><span class="menu-item-sub" style="display:block">JSON-Sicherung herunterladen oder einspielen</span></span></span>
+        <span class="menu-item-left"><span>⤓</span><span><strong>Backup & Daten</strong><span class="menu-item-sub" style="display:block">JSON speichern / laden</span></span></span>
       </button>
       <button type="button" class="menu-item-btn" id="menuNotify">
-        <span class="menu-item-left"><span>🔔</span><span><strong>Benachrichtigungen</strong><span class="menu-item-sub" style="display:block">Erinnerungen & Test-Hinweis</span></span></span>
+        <span class="menu-item-left"><span>🔔</span><span><strong>Benachrichtigungen</strong><span class="menu-item-sub" style="display:block">Erinnerungen</span></span></span>
         <span class="menu-badge">${esc(notifStatus)}</span>
       </button>
       <button type="button" class="menu-item-btn" id="menuTheme">
         <span class="menu-item-left"><span>◐</span><span><strong>Design</strong><span class="menu-item-sub" style="display:block">${esc(themeLabel)}</span></span></span>
       </button>
-    </div>
-    <div class="modal-actions">
-      <span></span>
-      <div class="right-actions"><button type="button" class="subbtn" id="closeMenuBtn">Schließen</button></div>
-    </div>`);
-  document.getElementById('menuTrash').onclick=openTrashModal;
-  document.getElementById('menuBackup').onclick=openBackupModal;
-  document.getElementById('menuNotify').onclick=requestNotifyPermission;
+    </div>`;
+  document.getElementById('closeDrawerBtn').onclick=closeMenuDrawer;
+  document.getElementById('menuTrash').onclick=()=>{closeMenuDrawer();openTrashModal()};
+  document.getElementById('menuBackup').onclick=()=>{closeMenuDrawer();openBackupModal()};
+  document.getElementById('menuNotify').onclick=()=>{closeMenuDrawer();requestNotifyPermission()};
   document.getElementById('menuTheme').onclick=()=>{
     data.theme=data.theme==='dark'?'light':'dark';
     save();
     render();
     openMenuModal();
   };
-  document.getElementById('closeMenuBtn').onclick=closeModal;
+  requestAnimationFrame(()=>{
+    bd.classList.add('open');
+    dr.classList.add('open');
+  });
 }
 
 const menuBtnEl=document.getElementById('menuBtn');
