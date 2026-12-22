@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.2.26</title>
+<title>ORBIT Calendar · V1.2.27</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -2061,17 +2061,23 @@ function sendLocalAlert(title,body,tag,meta={}){
   if(reminderLog.length>25)reminderLog.pop();
   showInAppAlert(title,body,meta.eventId||null,meta.dateISO||null);
   if('Notification'in window&&Notification.permission==='granted'){
+    const opts={
+      body,
+      tag:tag||'orbit-alert',
+      renotify:true,
+      silent:!data.notifySound
+    };
     try{
       if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){
         navigator.serviceWorker.getRegistration().then(reg=>{
           if(reg&&reg.showNotification){
-            reg.showNotification(title,{body,tag:tag||'orbit-alert'});
+            reg.showNotification(title,opts);
           }else{
-            new Notification(title,{body,tag:tag||'orbit-alert'});
+            new Notification(title,opts);
           }
-        }).catch(()=>{try{new Notification(title,{body,tag:tag||'orbit-alert'})}catch{}});
+        }).catch(()=>{try{new Notification(title,opts)}catch{}});
       }else{
-        new Notification(title,{body,tag:tag||'orbit-alert'});
+        new Notification(title,opts);
       }
     }catch{}
   }
@@ -2202,8 +2208,8 @@ function checkReminders(){
         if(nowMs>=triggerMs&&nowMs<=triggerMs+120000){
           notifiedSet.add(key);
           let whenTxt=rem===1440?'in 1 Tag':(rem>=60&&rem%60===0?`in ${rem/60} Std.`:`in ${rem} Min.`);
-          let msg=rem===0?`${e.title} startet jetzt (${e.start})`:`${e.title} um ${e.start} (${whenTxt})`;
-          sendLocalAlert('ORBIT Calendar',msg,key,{eventId:baseId,dateISO:dISO});
+          let detailLine=rem===0?`${e.start} · Jetzt fällig${e.location?' · '+e.location:''}`:`${e.start} · ${whenTxt}${e.location?' · '+e.location:''}`;
+          sendLocalAlert(e.title,detailLine,key,{eventId:baseId,dateISO:dISO});
         }
       });
     });
