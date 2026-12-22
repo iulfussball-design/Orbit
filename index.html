@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#202321">
 <link rel="manifest" href="./manifest.webmanifest">
-<title>ORBIT Calendar · V1.2.16</title>
+<title>ORBIT Calendar · V1.2.17</title>
 <style>
 :root{color-scheme:dark;--bg:#202321;--panel:#292e2b;--panel2:#303632;--line:#414944;--text:#f2eee5;--muted:#a9afa8;--accent:#d8c9a5;--shadow:0 18px 55px #0005}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -206,7 +206,7 @@ main{padding-top:25px}.toolbar{display:flex;justify-content:space-between;align-
 'use strict';
 const KEY='orbit_calendar_v1';
 const palette=['#315b46','#8b4548','#a88a52','#526b83','#78658a','#9a6849','#668078','#a46d83','#68717b','#b0a18a'];
-const defaults={events:[],trash:[],theme:'dark',selected:dateISO(new Date())};
+const defaults={events:[],trash:[],theme:'dark',selected:dateISO(new Date()),defaultDuration:60,defaultColor:palette[0]};
 let data=load(),view='month',cursor=new Date(),selected=dateISO(new Date());
 data.selected=selected;
 function dateISO(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
@@ -1216,7 +1216,8 @@ function wireEvents(){
       let minHour=firstTime?parseInt(firstTime.textContent,10):6;
       let startM=Math.round((minHour*60+relY)/15)*15;
       startM=Math.max(0,Math.min(23*60+45,startM));
-      let endM=Math.min(23*60+59,startM+60);
+      let dur=getDefaultDurationMin();
+      let endM=Math.min(23*60+59,startM+dur);
       if(endM<=startM)endM=Math.min(23*60+59,startM+30);
       newEvent(d,minToTime(startM),minToTime(endM));
     }else{
@@ -1331,15 +1332,28 @@ function createTimeWheel(containerId, initialVal, onChange){
   };
 }
 
+function getDefaultDurationMin(){
+  let v=parseInt(data&&data.defaultDuration,10);
+  if(!Number.isFinite(v)||v<5||v>720)return 60;
+  return v;
+}
+function getDefaultColorHex(){
+  let c=data&&data.defaultColor;
+  if(typeof c==='string'&&/^#[0-9a-fA-F]{6}$/.test(c.trim()))return c.trim();
+  return palette[0];
+}
 function newEvent(date=selected,startDefault=null,endDefault=null){
+  let dur=getDefaultDurationMin();
+  let col=getDefaultColorHex();
   let sVal=startDefault,eVal=endDefault;
   if(!sVal||!eVal){
     let now=new Date(),m=Math.round((now.getHours()*60+now.getMinutes())/15)*15;
-    m=Math.max(0,Math.min(23*60+45,m));
+    m=Math.max(0,Math.min(24*60-dur,m));
+    if(m<0)m=0;
     sVal=sVal||minToTime(m);
-    eVal=eVal||minToTime(Math.min(23*60+59,m+60));
+    eVal=eVal||minToTime(Math.min(23*60+59,m+dur));
   }
-  eventForm({id:null,title:'',date,start:sVal,end:eVal,allDay:false,color:palette[0],location:'',note:'',reminder:15})
+  eventForm({id:null,title:'',date,start:sVal,end:eVal,allDay:false,color:col,location:'',note:'',reminder:15})
 }
 function eventForm(e,opts={}){
 let isDup=!!opts.isDuplicate;
@@ -1970,9 +1984,98 @@ function closeMenuDrawer(){
   if(dr)dr.classList.remove('open');
 }
 
+function openDefaultsModal(){
+  let curDur=getDefaultDurationMin();
+  let curCol=getDefaultColorHex();
+  let presetDurs=[15,30,45,60,90,120];
+  modal(`<h2>Standardvorgaben</h2>
+    <div class="detail-meta">Legt Dauer und Farbe fest, die beim Erstellen neuer Termine automatisch vorbelegt werden.</div>
+    <form id="defaultsForm" style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
+      <div class="form-section">
+        <div class="form-section-title">Standarddauer</div>
+        <div class="repeat-pill-group" id="durPillGroup" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+          ${presetDurs.map(m=>`<button type="button" class="repeat-pill ${curDur===m?'active':''}" data-dur="${m}">${m} Min.</button>`).join('')}
+        </div>
+        <div class="field" style="margin-top:4px">
+          <label>EIGENE DAUER IN MINUTEN</label>
+          <input type="number" id="customDurInput" min="5" max="720" step="5" value="${curDur}">
+        </div>
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title">Standardfarbe</div>
+        <div class="swatches" id="defColorSwatches">
+          ${palette.map(c=>`<button type="button" class="swatch ${c.toLowerCase()===curCol.toLowerCase()?'active':''}" data-defcolor="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}
+          <input type="color" id="defCustomColor" value="${curCol}" title="Eigene Farbe" style="width:40px;height:32px;padding:2px">
+        </div>
+        <input type="hidden" id="defColorVal" value="${curCol}">
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="subbtn" id="resetDefaultsBtn">Zurücksetzen</button>
+        <div class="right-actions">
+          <button type="button" class="subbtn" id="closeDefaultsBtn">Abbrechen</button>
+          <button type="submit" class="primary">Speichern</button>
+        </div>
+      </div>
+    </form>`);
+
+  let durInput=document.getElementById('customDurInput');
+  let syncDurPills=(val)=>{
+    let n=parseInt(val,10);
+    document.querySelectorAll('#durPillGroup .repeat-pill').forEach(b=>{
+      b.classList.toggle('active',parseInt(b.dataset.dur,10)===n);
+    });
+  };
+  document.querySelectorAll('#durPillGroup .repeat-pill').forEach(b=>{
+    b.onclick=()=>{
+      durInput.value=b.dataset.dur;
+      syncDurPills(b.dataset.dur);
+    };
+  });
+  durInput.oninput=()=>syncDurPills(durInput.value);
+
+  let defColorVal=document.getElementById('defColorVal');
+  let defCustomColor=document.getElementById('defCustomColor');
+  let setDefColor=(c)=>{
+    defColorVal.value=c;
+    if(defCustomColor)defCustomColor.value=c;
+    document.querySelectorAll('[data-defcolor]').forEach(b=>{
+      b.classList.toggle('active',b.dataset.defcolor.toLowerCase()===c.toLowerCase());
+    });
+  };
+  document.querySelectorAll('[data-defcolor]').forEach(b=>{
+    b.onclick=()=>setDefColor(b.dataset.defcolor);
+  });
+  if(defCustomColor)defCustomColor.oninput=ev=>setDefColor(ev.target.value);
+
+  document.getElementById('resetDefaultsBtn').onclick=()=>{
+    durInput.value=60;
+    syncDurPills(60);
+    setDefColor(palette[0]);
+  };
+  document.getElementById('closeDefaultsBtn').onclick=closeModal;
+  document.getElementById('defaultsForm').onsubmit=ev=>{
+    ev.preventDefault();
+    let dVal=parseInt(durInput.value,10);
+    if(!Number.isFinite(dVal)||dVal<5||dVal>720){
+      alert('Bitte eine Standarddauer zwischen 5 und 720 Minuten eingeben.');
+      return;
+    }
+    let cVal=defColorVal.value||palette[0];
+    data.defaultDuration=dVal;
+    data.defaultColor=cVal;
+    save();
+    closeModal();
+    showNotice(`Standardvorgaben gespeichert: ${dVal} Min.`);
+  };
+}
+
 function openMenuModal(){
   ensureTrash();
   let trCount=(data.trash||[]).length;
+  let curDur=getDefaultDurationMin();
+  let curCol=getDefaultColorHex();
   let themeLabel=data.theme==='light'?'Hell (auf Dunkel wechseln)':'Dunkel (auf Hell wechseln)';
   let notifStatus=('Notification'in window&&Notification.permission==='granted')?'Aktiv':'Prüfen';
   let bd=document.getElementById('menuBackdrop');
@@ -2007,11 +2110,15 @@ function openMenuModal(){
         <span class="menu-item-left"><span>🔔</span><span><strong>Benachrichtigungen</strong><span class="menu-item-sub" style="display:block">Erinnerungen</span></span></span>
         <span class="menu-badge">${esc(notifStatus)}</span>
       </button>
+      <button type="button" class="menu-item-btn" id="menuDefaults">
+        <span class="menu-item-left"><span style="width:14px;height:14px;border-radius:50%;background:${esc(curCol)};border:1px solid #ffffff55;flex:none"></span><span><strong>Standardvorgaben</strong><span class="menu-item-sub" style="display:block">${curDur} Min. · Farbe vorbelegt</span></span></span>
+      </button>
       <button type="button" class="menu-item-btn" id="menuTheme">
         <span class="menu-item-left"><span>◐</span><span><strong>Design</strong><span class="menu-item-sub" style="display:block">${esc(themeLabel)}</span></span></span>
       </button>
     </div>`;
   document.getElementById('closeDrawerBtn').onclick=closeMenuDrawer;
+  document.getElementById('menuDefaults').onclick=()=>{closeMenuDrawer();openDefaultsModal()};
   document.getElementById('menuTrash').onclick=()=>{closeMenuDrawer();openTrashModal()};
   document.getElementById('menuBackup').onclick=()=>{closeMenuDrawer();openBackupModal()};
   document.getElementById('menuNotify').onclick=()=>{closeMenuDrawer();requestNotifyPermission()};
