@@ -2827,14 +2827,19 @@ window.orbitPushSchedule = async function (reminder) {
       }
     }
     if (sub) {
-      await fetch('https://aged-flower-e1d3.iulfussball-design.workers.dev/subscribe', {
+      const subResp = await fetch('https://aged-flower-e1d3.iulfussball-design.workers.dev/subscribe', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer magischesNacho.1'
         },
         body: JSON.stringify({ subscription: sub })
-      }).catch(()=>{});
+      });
+      if (!subResp.ok) {
+        console.error('ORBIT /subscribe fehlgeschlagen:', subResp.status, await subResp.text().catch(()=>''));
+      }
+    } else {
+      console.warn('ORBIT Push-Subscription konnte nicht erstellt werden. Permission:', ('Notification' in window ? Notification.permission : 'n/a'));
     }
     await fetch('https://aged-flower-e1d3.iulfussball-design.workers.dev/schedule', {
       method: 'POST',

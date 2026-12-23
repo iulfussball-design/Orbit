@@ -1,5 +1,10 @@
-ORBIT Calendar V1.1.8
+ORBIT Komplettpaket – Alle Dateien auf dem neuesten Stand
+======================================================
 
-Neue Navigation: Wenn ein Tag aus der Monats- oder Wochenansicht geöffnet ist, kann die Tagesliste horizontal gewischt werden. Nach links = nächster Tag, nach rechts = vorheriger Tag. Funktioniert auch bei Tagen ohne Termine. Die Auswahl im Kalender wird passend mitgeführt.
+1. index.html -> Aktuelle App mit VAPID Public Key (BDcLErH_zwdvPuPwxxhcDQNNNlKeklB0rd5lxCU42WEmzWkEeD568vGpke5pyq5aVopNvicaW1zikmzCJJIFLdg) und Fehlerausgabe bei /subscribe
+2. sw.js       -> Service Worker mit VAPID Public Key und pushsubscriptionchange
+3. worker.js   -> Cloudflare Worker (aged-flower-e1d3) mit Logausgabe beim Speichern von device_subscription
 
-Alle Funktionen aus V1.1.7 bleiben erhalten. Installation: Nur index.html im GitHub-Pages-Repository ersetzen; manifest.webmanifest, sw.js und Icons unverändert lassen. Gespeicherte Termine bleiben im gleichen lokalen Speicher erhalten.
+Hinweis:
+- Im Worker unter Settings -> Variables and Secrets muss PUSH_TOKEN auf "magischesNacho.1" stehen (oder leer sein), und REMINDERS_KV muss als KV-Binding verknüpft sein.
+- Worker-URL: https://aged-flower-e1d3.iulfussball-design.workers.dev
