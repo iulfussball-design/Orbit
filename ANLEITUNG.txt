@@ -1,0 +1,18 @@
+ORBIT Calendar Push-Paket
+=======================
+
+Enthaltene Dateien:
+1. index.html          -> Aktualisierte PWA mit neuem VAPID Public Key & sauberem /subscribe-Versand
+2. sw.js               -> Service Worker mit neuem VAPID Public Key & pushsubscriptionchange
+3. worker-aged-flower-e1d3.js -> Cloudflare Worker (korrigierter Vapid-Header & RFC 8291 HKDF-Verschlüsselung)
+
+Wichtige Werte (zur Kontrolle):
+- VAPID_PUBLIC_KEY:  BDcLErH_zwdvPuPwxxhcDQNNNlKeklB0rd5lxCU42WEmzWkEeD568vGpke5pyq5aVopNvicaW1zikmzCJJIFLdg
+- VAPID_PRIVATE_KEY: uUlY14kRp0u9jJcUG-TBz0epOC_4_AZHeyl7h8hVttQ
+- PUSH_TOKEN:        magischesNacho.1
+- KV Namespace:      REMINDERS_KV
+
+Schnelle Schritte:
+1. Im Cloudflare Worker (aged-flower-e1d3) unter Settings -> Variables and Secrets sicherstellen, dass VAPID_PUBLIC_KEY und VAPID_PRIVATE_KEY gesetzt sind, und den Code aus worker-aged-flower-e1d3.js deployen.
+2. index.html und sw.js auf GitHub (iulfussball-design.github.io/Orbit/) hochladen.
+3. Auf dem Handy ORBIT öffnen (Benachrichtigungen erlauben), einen Testtermin in 2 Minuten anlegen und ORBIT danach komplett schließen.

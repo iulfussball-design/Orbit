@@ -2787,6 +2787,17 @@ document.addEventListener('visibilitychange',()=>{
 })();
 </script>
 <script>
+function orbitUrlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
 window.orbitPushSchedule = async function (reminder) {
   try {
     if (!('serviceWorker' in navigator)) return;
@@ -2795,19 +2806,28 @@ window.orbitPushSchedule = async function (reminder) {
       reg.active.postMessage({ type: 'ORBIT_SCHEDULE_REMINDER', reminder });
     }
     if (!reg || !reg.pushManager) return;
+    const vapidBytes = orbitUrlBase64ToUint8Array('BDcLErH_zwdvPuPwxxhcDQNNNlKeklB0rd5lxCU42WEmzWkEeD568vGpke5pyq5aVopNvicaW1zikmzCJJIFLdg');
     let sub = await reg.pushManager.getSubscription();
+    if (sub && sub.options && sub.options.applicationServerKey) {
+      const existing = new Uint8Array(sub.options.applicationServerKey);
+      const sameKey = existing.length === vapidBytes.length && existing.every((b, idx) => b === vapidBytes[idx]);
+      if (!sameKey) {
+        try { await sub.unsubscribe(); } catch {}
+        sub = null;
+      }
+    }
     if (!sub && 'Notification' in window && Notification.permission === 'granted') {
       try {
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: 'BOQCWK97MrJLVCnwnKgdbYU0dWR8x02AHs92VpCryd-I2HRiLtPTDmG7NoFpDc2Aqf5C-eUZhzG'
+          applicationServerKey: vapidBytes
         });
       } catch (subErr) {
         sub = null;
       }
     }
     if (sub) {
-      await fetch('https://aged-flower-e1d3.iulfussball.workers.dev/subscribe', {
+      await fetch('https://aged-flower-e1d3.iulfussball-design.workers.dev/subscribe', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -2816,7 +2836,7 @@ window.orbitPushSchedule = async function (reminder) {
         body: JSON.stringify({ subscription: sub })
       }).catch(()=>{});
     }
-    await fetch('https://aged-flower-e1d3.iulfussball.workers.dev/schedule', {
+    await fetch('https://aged-flower-e1d3.iulfussball-design.workers.dev/schedule', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -2829,7 +2849,7 @@ window.orbitPushSchedule = async function (reminder) {
 
 window.orbitPushCancel = async function (id) {
   try {
-    await fetch('https://aged-flower-e1d3.iulfussball.workers.dev/schedule/' + encodeURIComponent(id), {
+    await fetch('https://aged-flower-e1d3.iulfussball-design.workers.dev/schedule/' + encodeURIComponent(id), {
       method: 'DELETE',
       headers: {
         'Authorization': 'Bearer magischesNacho.1'
