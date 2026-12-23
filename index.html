@@ -2766,28 +2766,56 @@ const menuBtnEl=document.getElementById('menuBtn');
 if(menuBtnEl)menuBtnEl.onclick=openMenuModal;
 
 render();
+function resyncAllReminders(){
+  try{
+    const now=new Date();
+    for(let offset=-1;offset<=2;offset++){
+      const d=addDays(new Date(now.getFullYear(),now.getMonth(),now.getDate(),12),offset);
+      visibleEvents(d).filter(ev=>!ev.allDay).forEach(ev=>{
+        syncEventPushReminders(ev);
+      });
+    }
+    checkReminders();
+  }catch{}
+}
+setTimeout(resyncAllReminders,600);
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden){
+    resyncAllReminders();
+  }
+});
 })();
 </script>
 <script>
 window.orbitPushSchedule = async function (reminder) {
   try {
+    if (!('serviceWorker' in navigator)) return;
     const reg = await navigator.serviceWorker.ready;
     if (reg && reg.active && typeof reg.active.postMessage === 'function') {
       reg.active.postMessage({ type: 'ORBIT_SCHEDULE_REMINDER', reminder });
     }
-    const existing = await reg.pushManager.getSubscription();
-    const sub = existing || await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: 'BOQCWK97MrJLVCnwnKgdbYU0dWR8x02AHs92VpCryd-I2HRiLtPTDmG7NoFpDc2Aqf5C-eUZhzG'
-    });
-    await fetch('https://aged-flower-e1d3.iulfussball.workers.dev/subscribe', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer magischesNacho1'
-      },
-      body: JSON.stringify({ subscription: sub })
-    });
+    if (!reg || !reg.pushManager) return;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: 'BOQCWK97MrJLVCnwnKgdbYU0dWR8x02AHs92VpCryd-I2HRiLtPTDmG7NoFpDc2Aqf5C-eUZhzG'
+        });
+      } catch (subErr) {
+        sub = null;
+      }
+    }
+    if (sub) {
+      await fetch('https://aged-flower-e1d3.iulfussball.workers.dev/subscribe', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer magischesNacho1'
+        },
+        body: JSON.stringify({ subscription: sub })
+      }).catch(()=>{});
+    }
     await fetch('https://aged-flower-e1d3.iulfussball.workers.dev/schedule', {
       method: 'POST',
       headers: {
@@ -2795,7 +2823,7 @@ window.orbitPushSchedule = async function (reminder) {
         'Authorization': 'Bearer magischesNacho1'
       },
       body: JSON.stringify(reminder)
-    });
+    }).catch(()=>{});
   } catch (e) {}
 };
 
@@ -2806,7 +2834,7 @@ window.orbitPushCancel = async function (id) {
       headers: {
         'Authorization': 'Bearer magischesNacho1'
       }
-    });
+    }).catch(()=>{});
   } catch (e) {}
 };
 </script>
