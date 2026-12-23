@@ -1,4 +1,6 @@
 const CACHE_NAME = 'orbit-calendar-v1';
+const SUBSCRIBE_URL = 'https://aged-flower-e1d3.iulfussball.workers.dev/subscribe';
+const PUSH_TOKEN = 'magischesNacho.1';
 const scheduledTimers = new Map();
 
 self.addEventListener('install', () => {
@@ -63,6 +65,32 @@ self.addEventListener('push', (event) => {
       renotify: true,
       data: { url: payload.url || './' }
     })
+  );
+});
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        let newSub = event.newSubscription;
+        if (!newSub && event.oldSubscription && event.oldSubscription.options && event.oldSubscription.options.applicationServerKey) {
+          newSub = await self.registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: event.oldSubscription.options.applicationServerKey
+          });
+        }
+        if (newSub) {
+          await fetch(SUBSCRIBE_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'applicationServerKey' in newSub ? 'application/json' : 'application/json',
+              'Authorization': `Bearer ${PUSH_TOKEN}`
+            },
+            body: JSON.stringify({ subscription: newSub })
+          });
+        }
+      } catch {}
+    })()
   );
 });
 
