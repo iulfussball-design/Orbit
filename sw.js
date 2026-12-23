@@ -3,7 +3,7 @@
  * Do not use setTimeout here: a service worker may be suspended at any time.
  */
 const SW_VERSION = 'orbit-calendar-v1.3.0';
-const WORKER_URL = 'https://aged-flower-e1d3.iulfussball-design.workers.dev';
+const WORKER_URL = 'https://aged-flower-e1d3.iulfussball.workers.dev';
 const VAPID_PUBLIC_KEY = 'BDcLErH_zwdvPuPwxxhcDQNNNlKeklB0rd5lxCU42WEmzWkEeD568vGpke5pyq5aVopNvicaW1zikmzCJJIFLdg';
 
 function base64UrlToUint8Array(value) {
