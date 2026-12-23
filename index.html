@@ -2188,6 +2188,27 @@ if(notifyBtnEl)notifyBtnEl.onclick=()=>openNotificationsModal();
 syncNotifyBtn();
 
 
+const scheduledTimers=new Map();
+function fireSystemNotification(title,body,tag){
+  try{
+    if(!('Notification'in window))return;
+    const showNow=()=>{
+      const opts={body,tag:tag||'orbit-alarm',renotify:true};
+      if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){
+        navigator.serviceWorker.getRegistration().then(reg=>{
+          if(reg&&reg.showNotification)reg.showNotification(title,opts);
+          else new Notification(title,opts);
+        }).catch(()=>{try{new Notification(title,opts)}catch{}});
+      }else{
+        new Notification(title,opts);
+      }
+    };
+    if(Notification.permission==='granted')showNow();
+    else if(Notification.permission==='default'){
+      Notification.requestPermission().then(p=>{syncNotifyBtn();if(p==='granted')showNow();}).catch(()=>{});
+    }
+  }catch{}
+}
 function syncEventPushReminders(item){
   if(!item||item.allDay||!Array.isArray(item.reminders)||!item.reminders.length)return;
   if('Notification'in window&&Notification.permission==='default'){
@@ -2197,14 +2218,31 @@ function syncEventPushReminders(item){
   const [hh,mm]=item.start.split(':').map(Number);
   const evMs=new Date(y,m-1,d,hh||0,mm||0,0,0).getTime();
   item.reminders.forEach(rem=>{
-    const triggerAtMs=evMs-(Number(rem)||0)*60000;
+    const remMin=Number(rem)||0;
+    const triggerAtMs=evMs-remMin*60000;
+    const timerKey=`${item.id}_${item.date}_${remMin}`;
+    if(scheduledTimers.has(timerKey)){clearTimeout(scheduledTimers.get(timerKey));scheduledTimers.delete(timerKey);}
+    const delayMs=triggerAtMs-Date.now();
+    if(delayMs>=0&&delayMs<=86400000){
+      const tid=setTimeout(()=>{
+        scheduledTimers.delete(timerKey);
+        const key=`${item.id}_${item.date}_${item.start}_${remMin}`;
+        if(!notifiedSet.has(key)){
+          notifiedSet.add(key);
+          const bodyTxt=`${item.start} · ${fmtReminder(remMin)}${item.location?' · '+item.location:''}`;
+          sendLocalAlert(item.title,bodyTxt,key,{eventId:item.id,dateISO:item.date});
+          fireSystemNotification(item.title,bodyTxt,key);
+        }
+      },delayMs);
+      scheduledTimers.set(timerKey,tid);
+    }
     if(triggerAtMs>Date.now()-60000&&typeof window.orbitPushSchedule==='function'){
       window.orbitPushSchedule({
-        id:`${item.id}_${item.date}_${rem}`,
+        id:`${item.id}_${item.date}_${remMin}`,
         eventId:item.id,
         title:item.title||'ORBIT Erinnerung',
-        body:`${item.start} · ${fmtReminder(Number(rem)||0)}${item.location?' · '+item.location:''}`,
-        tag:`orbit-${item.id}-${rem}`,
+        body:`${item.start} · ${fmtReminder(remMin)}${item.location?' · '+item.location:''}`,
+        tag:`orbit-${item.id}-${remMin}`,
         url:'./',
         triggerAtMs
       });
