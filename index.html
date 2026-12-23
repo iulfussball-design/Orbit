@@ -2700,5 +2700,52 @@ if(menuBtnEl)menuBtnEl.onclick=openMenuModal;
 render();
 })();
 </script>
+<script>
+window.orbitPushSchedule = async function (reminder) {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    if (reg && reg.active && typeof reg.active.postMessage === 'function') {
+      reg.active.postMessage({ type: 'ORBIT_SCHEDULE_REMINDER', reminder });
+    }
+    const existing = await reg.pushManager.getSubscription();
+    const sub = existing || await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: 'BOQCWK97MrJLVCnwnKgdbYU0dWR8x02AHs92VpCryd-I2HRiLtPTDmG7NoFpDc2Aqf5C-eUZhzG'
+    });
+    await fetch('https://aged-flower-e1d3.iulfussball.workers.dev/subscribe', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer magischesNacho1'
+      },
+      body: JSON.stringify({ subscription: sub })
+    });
+    await fetch('https://aged-flower-e1d3.iulfussball.workers.dev/schedule', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer magischesNacho1'
+      },
+      body: JSON.stringify(reminder)
+    });
+  } catch (e) {}
+};
+
+window.orbitPushCancel = async function (id) {
+  try {
+    await fetch('https://aged-flower-e1d3.iulfussball.workers.dev/schedule/' + encodeURIComponent(id), {
+      method: 'DELETE',
+      headers: {
+        'Authorization': 'Bearer magischesNacho1'
+      }
+    });
+  } catch (e) {}
+};
+</script>
+```[cite: 10, 12]
+
+4. Klicke auf **Commit changes...** und bestätige.
+
+Sag Bescheid, wenn `index.html` gespeichert ist – dann zeige ich dir genau, wo im bestehenden Code deiner `index.html` `orbitPushSchedule` aufgerufen wird (oder schicke mir den Teil aus `index.html`, wo Termine gespeichert werden).
 </body>
 </html>
