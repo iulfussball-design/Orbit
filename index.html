@@ -1871,7 +1871,7 @@ titleInput.addEventListener('input',updateTitleSuggestions);
 titleInput.addEventListener('focus',updateTitleSuggestions);
 
 if(e.id)document.getElementById('deleteEvent').onclick=()=>{let x=data.events.find(x=>x.id===e.id);if(x){pushUndo(`Termin „${x.title}“ gelöscht`);data.events=data.events.filter(x=>x.id!==e.id);data.trash.push({...x,deletedAt:Date.now()});cancelEventPushReminders(x.id);save();closeModal();render()}};
-form.onsubmit=ev=>{
+form.onsubmit=async ev=>{
   ev.preventDefault();
   let f=new FormData(form),allDay=f.has('allDay'),start=startWheel.getValue(),end=endWheel.getValue();
   if(!allDay&&timeMin(end)<=timeMin(start)){alert('Die Endzeit muss nach der Startzeit liegen.');return}
@@ -1888,8 +1888,14 @@ form.onsubmit=ev=>{
   remList=[...new Set(remList.filter(n=>Number.isFinite(n)&&n>=0))].sort((a,b)=>a-b);
   let item={id:e.id||uid(),title:f.get('title').trim(),date:dStart,endDate:allDay?dEnd:dStart,start:allDay?'00:00':start,end:allDay?'23:59':end,allDay,color:f.get('color'),location:f.get('location').trim(),note:f.get('note').trim(),repeatFreq,repeatInterval:1,repeatDays:repeatFreq==='daily'?selectedDays:[],repeatUntil:repeatFreq==='none'?'':repeatUntil,reminders:remList,reminder:remList.length?remList[0]:-1};
   pushUndo(isDup?`Termin „${item.title}“ dupliziert`:(e.id?`Termin „${item.title}“ bearbeitet`:`Termin „${item.title}“ erstellt`));
-  if(e.id)data.events=data.events.map(x=>x.id===e.id?item:x);else data.events.push(item);
-  syncEventPushReminders(item);
+  if(e.id){
+    // Remove old server-side alarms before creating the edited schedule.
+    await cancelEventPushReminders(e.id);
+    data.events=data.events.map(x=>x.id===e.id?item:x);
+  }else{
+    data.events.push(item);
+  }
+  resyncAllReminders();
   selected=item.date;cursor=parseDate(item.date);save();closeModal();render();
 };
 }
@@ -1946,7 +1952,7 @@ document.getElementById('searchBtn').onclick=ev=>{ev.stopPropagation();let s=doc
 document.addEventListener('pointerdown',ev=>{let s=document.getElementById('searchbar');if(!s||s.classList.contains('hidden'))return;if(s.contains(ev.target)||ev.target.closest('#searchBtn'))return;closeSearch()});
 document.getElementById('searchInput').oninput=ev=>{let q=ev.target.value.toLowerCase(),r=document.getElementById('searchResults');r.innerHTML=data.events.filter(e=>(e.title+' '+e.location+' '+e.note).toLowerCase().includes(q)).slice(0,30).map(e=>`<button class="list-event" data-search="${e.id}"><span class="dot" style="--event-color:${e.color}"></span><span>${esc(e.title)}<small>${fmtDMY(e.date)} · ${e.allDay?'Ganztägig':e.start}</small></span></button>`).join('');r.querySelectorAll('[data-search]').forEach(b=>b.onclick=()=>{let e=data.events.find(x=>x.id===b.dataset.search);closeSearch();cursor=parseDate(e.date);selected=e.date;view='day';render();detail(e.id)})};
 let root=document.getElementById('calendar'),swipeState=null;root.addEventListener('touchstart',e=>{if(pendingDup||e.touches.length!==1||document.querySelector('.duplicating-ev,.dup-banner'))return;swipeState={x:e.touches[0].clientX,y:e.touches[0].clientY,dx:0,dragging:false};},{passive:true});root.addEventListener('touchmove',e=>{if(pendingDup||!swipeState||e.touches.length!==1||document.querySelector('.dragging-ev,.dragging-chip,.drag-time-pill,.duplicating-ev,.dup-banner'))return;let dx=e.touches[0].clientX-swipeState.x,dy=e.touches[0].clientY-swipeState.y;if(!swipeState.dragging&&Math.abs(dx)>9&&Math.abs(dx)>Math.abs(dy)*1.15)swipeState.dragging=true;if(!swipeState.dragging)return;swipeState.dx=dx;let track=root.querySelector('.calendar-track');if(track){root.classList.add('swiping');track.style.transition='none';track.style.transform=`translate3d(${dx}px,0,0)`;}},{passive:true});root.addEventListener('touchend',e=>{if(!swipeState)return;let state=swipeState;swipeState=null;if(!state.dragging)return;let dx=state.dx,threshold=Math.max(55,root.clientWidth*.17),track=root.querySelector('.calendar-track');if(!track)return;root.classList.remove('swiping');if(Math.abs(dx)>threshold){let delta=dx<0?1:-1,width=root.clientWidth;track.style.transition='transform 190ms cubic-bezier(.2,.7,.2,1)';track.style.transform=`translate3d(${delta<0?width:-width}px,0,0)`;track.addEventListener('transitionend',function finish(){track.removeEventListener('transitionend',finish);if(view==='month')cursor=new Date(cursor.getFullYear(),cursor.getMonth()+delta,1,12);else cursor=addDays(cursor,delta*(view==='week'?7:1));document.getElementById('heading').innerHTML=`${esc(titleText())} <span class="kw-badge" title="Kalenderwoche">${esc(headerKwLabel())}</span>`;let html=view==='month'?monthView():view==='week'?weekView():dayView();root.innerHTML=`<div class="calendar-track" style="transform:translate3d(${delta<0?'-100%':'100%'},0,0)">${html}</div>`;wireEvents();let next=root.querySelector('.calendar-track');requestAnimationFrame(()=>{next.style.transition='transform 190ms cubic-bezier(.2,.7,.2,1)';next.style.transform='translate3d(0,0,0)'});next.addEventListener('transitionend',()=>{next.style.transition='';next.style.transform='';},{once:true});},{once:true});}else{track.style.transition='transform 160ms ease-out';track.style.transform='translate3d(0,0,0)';track.addEventListener('transitionend',()=>{track.style.transition='';track.style.transform='';},{once:true});}},{passive:true});
-if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(err=>console.error('ORBIT Service Worker Registrierung fehlgeschlagen:',err)));
 function refreshNowIndicator(){let now=new Date(),mins=now.getHours()*60+now.getMinutes(),nowLabel=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;if(view==='day'){let canvas=document.querySelector('.day-canvas');if(!canvas)return;let all=canvas.closest('.dayview');if(!all)return;let times=all.querySelectorAll('.day-time');if(!times.length)return;let minH=parseInt(times[0].textContent,10),maxH=minH+times.length;let existing=canvas.querySelector('[data-now-line]');if(sameDay(cursor,now)&&mins>=minH*60&&mins<=maxH*60){let top=mins-minH*60;if(existing){existing.style.top=top+'px';let badge=existing.querySelector('.now-badge');if(badge)badge.textContent=nowLabel}else{let div=document.createElement('div');div.className='now-line';div.dataset.nowLine='1';div.style.top=top+'px';div.innerHTML=`<span class="now-badge">${nowLabel}</span>`;canvas.appendChild(div)}}else if(existing){existing.remove()}}else if(view==='week'){let wv=document.querySelector('.weekview');if(!wv)return;let times=wv.querySelectorAll('.time-label');if(!times.length)return;let minH=parseInt(times[0].textContent,10),maxH=minH+times.length;wv.querySelectorAll('.daycolumn').forEach(col=>{let existing=col.querySelector('[data-week-now-line]');if(col.dataset.date===dateISO(now)&&mins>=minH*60&&mins<=maxH*60){let top=mins-minH*60;if(existing){existing.style.top=top+'px';let badge=existing.querySelector('.week-now-badge');if(badge)badge.textContent=nowLabel}else{let div=document.createElement('div');div.className='week-now-line';div.dataset.weekNowLine='1';div.style.top=top+'px';div.innerHTML=`<span class="week-now-badge">${nowLabel}</span>`;col.appendChild(div)}}else if(existing){existing.remove()}})}}
 setInterval(refreshNowIndicator,30000);
 const notifiedSet=new Set();
@@ -2093,6 +2099,7 @@ function requestNotifyPermission(silentTest=false){
   if(Notification.permission==='granted'){
     syncNotifyBtn();
     sendLocalAlert('ORBIT Calendar','Test-Erinnerung: Benachrichtigungen sind aktiv.','orbit-test');
+    resyncAllReminders();
     return;
   }
   if(Notification.permission==='denied'){
@@ -2107,6 +2114,7 @@ function requestNotifyPermission(silentTest=false){
         syncNotifyBtn();
         if(perm==='granted'){
           sendLocalAlert('ORBIT Calendar','Benachrichtigungen sind jetzt aktiviert.','orbit-test');
+          resyncAllReminders();
         }else{
           showNotice('System-Push nicht freigegeben – In-App-Hinweise & Ton sind aktiv.');
           sendLocalAlert('ORBIT Calendar','In-App-Erinnerungen sind aktiv.','orbit-test');
@@ -2188,61 +2196,22 @@ if(notifyBtnEl)notifyBtnEl.onclick=()=>openNotificationsModal();
 syncNotifyBtn();
 
 
-const scheduledTimers=new Map();
-function fireSystemNotification(title,body,tag){
-  try{
-    if(!('Notification'in window))return;
-    const showNow=()=>{
-      const opts={body,tag:tag||'orbit-alarm',renotify:true};
-      if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){
-        navigator.serviceWorker.getRegistration().then(reg=>{
-          if(reg&&reg.showNotification)reg.showNotification(title,opts);
-          else new Notification(title,opts);
-        }).catch(()=>{try{new Notification(title,opts)}catch{}});
-      }else{
-        new Notification(title,opts);
-      }
-    };
-    if(Notification.permission==='granted')showNow();
-    else if(Notification.permission==='default'){
-      Notification.requestPermission().then(p=>{syncNotifyBtn();if(p==='granted')showNow();}).catch(()=>{});
-    }
-  }catch{}
-}
 function syncEventPushReminders(item){
   if(!item||item.allDay||!Array.isArray(item.reminders)||!item.reminders.length)return;
-  if('Notification'in window&&Notification.permission==='default'){
-    try{Notification.requestPermission().then(syncNotifyBtn).catch(()=>{});}catch{}
-  }
+  if(typeof window.orbitPushSchedule!=='function')return;
   const [y,m,d]=item.date.split('-').map(Number);
   const [hh,mm]=item.start.split(':').map(Number);
   const evMs=new Date(y,m-1,d,hh||0,mm||0,0,0).getTime();
   item.reminders.forEach(rem=>{
     const remMin=Number(rem)||0;
     const triggerAtMs=evMs-remMin*60000;
-    const timerKey=`${item.id}_${item.date}_${remMin}`;
-    if(scheduledTimers.has(timerKey)){clearTimeout(scheduledTimers.get(timerKey));scheduledTimers.delete(timerKey);}
-    const delayMs=triggerAtMs-Date.now();
-    if(delayMs>=0&&delayMs<=86400000){
-      const tid=setTimeout(()=>{
-        scheduledTimers.delete(timerKey);
-        const key=`${item.id}_${item.date}_${item.start}_${remMin}`;
-        if(!notifiedSet.has(key)){
-          notifiedSet.add(key);
-          const bodyTxt=`${item.start} · ${fmtReminder(remMin)}${item.location?' · '+item.location:''}`;
-          sendLocalAlert(item.title,bodyTxt,key,{eventId:item.id,dateISO:item.date});
-          fireSystemNotification(item.title,bodyTxt,key);
-        }
-      },delayMs);
-      scheduledTimers.set(timerKey,tid);
-    }
-    if(triggerAtMs>Date.now()-60000&&typeof window.orbitPushSchedule==='function'){
+    if(triggerAtMs>Date.now()-60000){
       window.orbitPushSchedule({
         id:`${item.id}_${item.date}_${remMin}`,
-        eventId:item.id,
+        eventId:item._seriesId||item.id,
         title:item.title||'ORBIT Erinnerung',
         body:`${item.start} · ${fmtReminder(remMin)}${item.location?' · '+item.location:''}`,
-        tag:`orbit-${item.id}-${remMin}`,
+        tag:`orbit-${item.id}-${item.date}-${remMin}`,
         url:'./',
         triggerAtMs
       });
@@ -2250,8 +2219,8 @@ function syncEventPushReminders(item){
   });
 }
 function cancelEventPushReminders(id){
-  if(!id||typeof window.orbitPushCancel!=='function')return;
-  window.orbitPushCancel(id);
+  if(!id||typeof window.orbitPushCancel!=='function')return Promise.resolve();
+  return window.orbitPushCancel(id);
 }
 
 function checkReminders(){
@@ -2769,14 +2738,19 @@ render();
 function resyncAllReminders(){
   try{
     const now=new Date();
-    for(let offset=-1;offset<=2;offset++){
+    const scheduled=new Set();
+    // Schedule the next 90 days. Cloudflare delivers these even while this app is closed.
+    for(let offset=0;offset<=90;offset++){
       const d=addDays(new Date(now.getFullYear(),now.getMonth(),now.getDate(),12),offset);
       visibleEvents(d).filter(ev=>!ev.allDay).forEach(ev=>{
+        const occurrenceKey=`${ev.id}_${ev.date}`;
+        if(scheduled.has(occurrenceKey))return;
+        scheduled.add(occurrenceKey);
         syncEventPushReminders(ev);
       });
     }
     checkReminders();
-  }catch{}
+  }catch(err){console.error('ORBIT Erinnerungen konnten nicht synchronisiert werden:',err)}
 }
 setTimeout(resyncAllReminders,600);
 document.addEventListener('visibilitychange',()=>{
@@ -2787,79 +2761,83 @@ document.addEventListener('visibilitychange',()=>{
 })();
 </script>
 <script>
-function orbitUrlBase64ToUint8Array(base64String) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
+(function(){
+  'use strict';
+  const ORBIT_WORKER = 'https://aged-flower-e1d3.iulfussball-design.workers.dev';
+  const ORBIT_VAPID_PUBLIC_KEY = 'BDcLErH_zwdvPuPwxxhcDQNNNlKeklB0rd5lxCU42WEmzWkEeD568vGpke5pyq5aVopNvicaW1zikmzCJJIFLdg';
+
+  function base64UrlToBytes(value){
+    const padding='='.repeat((4-(value.length%4))%4);
+    const raw=atob((value+padding).replace(/-/g,'+').replace(/_/g,'/'));
+    return Uint8Array.from(raw,c=>c.charCodeAt(0));
   }
-  return outputArray;
-}
 
-window.orbitPushSchedule = async function (reminder) {
-  try {
-    if (!('serviceWorker' in navigator)) return;
-    const reg = await navigator.serviceWorker.ready;
-    if (reg && reg.active && typeof reg.active.postMessage === 'function') {
-      reg.active.postMessage({ type: 'ORBIT_SCHEDULE_REMINDER', reminder });
-    }
-    if (!reg || !reg.pushManager) return;
-    const vapidBytes = orbitUrlBase64ToUint8Array('BDcLErH_zwdvPuPwxxhcDQNNNlKeklB0rd5lxCU42WEmzWkEeD568vGpke5pyq5aVopNvicaW1zikmzCJJIFLdg');
-    let sub = await reg.pushManager.getSubscription();
-    if (sub && sub.options && sub.options.applicationServerKey) {
-      const existing = new Uint8Array(sub.options.applicationServerKey);
-      const sameKey = existing.length === vapidBytes.length && existing.every((b, idx) => b === vapidBytes[idx]);
-      if (!sameKey) {
-        try { await sub.unsubscribe(); } catch {}
-        sub = null;
+  async function getReadyRegistration(){
+    if(!('serviceWorker' in navigator))throw new Error('Service Worker wird von diesem Browser nicht unterstützt.');
+    const reg=await navigator.serviceWorker.ready;
+    if(!reg||!reg.pushManager)throw new Error('PushManager ist nicht verfügbar.');
+    return reg;
+  }
+
+  let subscriptionSyncPromise=null;
+  async function ensurePushSubscription(reg){
+    if(subscriptionSyncPromise)return subscriptionSyncPromise;
+    subscriptionSyncPromise=(async()=>{
+      if(!('Notification' in window)||Notification.permission!=='granted'){
+        throw new Error('Benachrichtigungsberechtigung wurde noch nicht erteilt.');
       }
-    }
-    if (!sub && 'Notification' in window && Notification.permission === 'granted') {
-      try {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: vapidBytes
-        });
-      } catch (subErr) {
-        sub = null;
+      const key=base64UrlToBytes(ORBIT_VAPID_PUBLIC_KEY);
+      let sub=await reg.pushManager.getSubscription();
+      if(sub&&sub.options&&sub.options.applicationServerKey){
+        const current=new Uint8Array(sub.options.applicationServerKey);
+        const matches=current.length===key.length&&current.every((v,i)=>v===key[i]);
+        if(!matches){await sub.unsubscribe();sub=null;}
       }
-    }
-    if (sub) {
-      const subResp = await fetch('https://aged-flower-e1d3.iulfussball-design.workers.dev/subscribe', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer magischesNacho.1'
-        },
-        body: JSON.stringify({ subscription: sub })
+      if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+      const response=await fetch(ORBIT_WORKER+'/subscribe',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription:sub})
       });
-      if (!subResp.ok) {
-        console.error('ORBIT /subscribe fehlgeschlagen:', subResp.status, await subResp.text().catch(()=>''));
-      }
-    } else {
-      console.warn('ORBIT Push-Subscription konnte nicht erstellt werden. Permission:', ('Notification' in window ? Notification.permission : 'n/a'));
-    }
-    await fetch('https://aged-flower-e1d3.iulfussball-design.workers.dev/schedule', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer magischesNacho.1'
-      },
-      body: JSON.stringify(reminder)
-    }).catch(()=>{});
-  } catch (e) {}
-};
+      if(!response.ok)throw new Error('Push-Abo konnte nicht gespeichert werden ('+response.status+'): '+await response.text());
+      return sub;
+    })();
+    try{return await subscriptionSyncPromise;}
+    catch(err){subscriptionSyncPromise=null;throw err;}
+  }
 
-window.orbitPushCancel = async function (id) {
-  try {
-    await fetch('https://aged-flower-e1d3.iulfussball-design.workers.dev/schedule/' + encodeURIComponent(id), {
-      method: 'DELETE',
-      headers: {
-        'Authorization': 'Bearer magischesNacho.1'
+  window.orbitPushSchedule=async function(reminder){
+    try{
+      if(!reminder||!reminder.id||!Number.isFinite(Number(reminder.triggerAtMs)))return;
+      const reg=await getReadyRegistration();
+      if('Notification' in window&&Notification.permission==='granted'){
+        await ensurePushSubscription(reg);
       }
-    }).catch(()=>{});
-  } catch (e) {}
-};
+      const response=await fetch(ORBIT_WORKER+'/schedule',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(reminder)
+      });
+      if(!response.ok)throw new Error('Erinnerung konnte nicht gespeichert werden ('+response.status+'): '+await response.text());
+    }catch(err){
+      console.error('ORBIT Push-Planung fehlgeschlagen:',err);
+    }
+  };
+
+  window.orbitPushCancel=async function(eventId){
+    try{
+      if(!eventId)return;
+      const response=await fetch(ORBIT_WORKER+'/schedule/'+encodeURIComponent(eventId),{method:'DELETE'});
+      if(!response.ok)throw new Error('Erinnerungen konnten nicht gelöscht werden ('+response.status+').');
+    }catch(err){console.error('ORBIT Push-Stornierung fehlgeschlagen:',err);}
+  };
+
+  // On app launch/return, restore the subscription on the server if permission is active.
+  window.addEventListener('load',async()=>{
+    try{
+      if('Notification' in window&&Notification.permission==='granted'){
+        const reg=await getReadyRegistration();
+        await ensurePushSubscription(reg);
+      }
+    }catch(err){console.warn('ORBIT Push-Abo wird beim Start noch nicht synchronisiert:',err.message||err);}
+  });
+})();
 </script>
