@@ -1,6 +1,12 @@
 const CACHE = 'orbit-calendar-v2-shell';
 const CORE = ['./manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
+const ORBIT_PUSH_CONFIG = {
+  workerUrl: 'https://aged-flower-e1d3.iulfussball.workers.dev',
+  vapidPublicKey: 'BOQCWK97MrJLVCnwnKgdbYU0dWR8x02AHs92VpCryd-I2HRiLtPTDmG7NoFpDc2Aqf5C-eUZhzG',
+  pushToken: 'magischesNacho1'
+};
+
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);
   for (const file of CORE) {
@@ -82,6 +88,7 @@ self.addEventListener('push', event => {
       badge: './icon-192.png',
       tag: payload.tag,
       renotify: true,
+      requireInteraction: true,
       data: { url: payload.url }
     })
   );
@@ -105,3 +112,49 @@ self.addEventListener('notificationclick', event => {
     }
   })());
 });
+
+async function orbitSubscribePush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
+  const reg = await navigator.serviceWorker.ready;
+  const existing = await reg.pushManager.getSubscription();
+  const sub = existing || await reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: ORBIT_PUSH_CONFIG.vapidPublicKey
+  });
+
+  await fetch(`${ORBIT_PUSH_CONFIG.workerUrl}/subscribe`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${ORBIT_PUSH_CONFIG.pushToken}`
+    },
+    body: JSON.stringify({ subscription: sub })
+  });
+
+  return sub;
+}
+
+async function orbitScheduleReminder(reminder) {
+  await orbitSubscribePush();
+  await fetch(`${ORBIT_PUSH_CONFIG.workerUrl}/schedule`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${ORBIT_PUSH_CONFIG.pushToken}`
+    },
+    body: JSON.stringify(reminder)
+  });
+}
+
+async function orbitCancelReminder(id) {
+  await fetch(`${ORBIT_PUSH_CONFIG.workerUrl}/schedule/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: {
+      'Authorization': `Bearer ${ORBIT_PUSH_CONFIG.pushToken}`
+    }
+  });
+}
+
+self.orbitSubscribePush = orbitSubscribePush;
+self.orbitScheduleReminder = orbitScheduleReminder;
+self.orbitCancelReminder = orbitCancelReminder;
