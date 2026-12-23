@@ -2811,7 +2811,7 @@ window.orbitPushSchedule = async function (reminder) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': 'Bearer magischesNacho1'
+          'Authorization': 'Bearer magischesNacho.1'
         },
         body: JSON.stringify({ subscription: sub })
       }).catch(()=>{});
@@ -2820,7 +2820,7 @@ window.orbitPushSchedule = async function (reminder) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': 'Bearer magischesNacho1'
+        'Authorization': 'Bearer magischesNacho.1'
       },
       body: JSON.stringify(reminder)
     }).catch(()=>{});
@@ -2832,7 +2832,7 @@ window.orbitPushCancel = async function (id) {
     await fetch('https://aged-flower-e1d3.iulfussball.workers.dev/schedule/' + encodeURIComponent(id), {
       method: 'DELETE',
       headers: {
-        'Authorization': 'Bearer magischesNacho1'
+        'Authorization': 'Bearer magischesNacho.1'
       }
     }).catch(()=>{});
   } catch (e) {}
