@@ -1163,36 +1163,93 @@ function monthView(){
 }
 function chip(e,extraCls=''){let hasMix=extraCls.includes('mixed-allday');let mixMatch=extraCls.match(/data-mix-bg="([^"]*)"/);let mixStyle=hasMix&&mixMatch?`;--mixed-chip-bg:${mixMatch[1]}`:'';let clsClean=extraCls.replace(/data-mix-bg="[^"]*"/g,'').trim();return `<button class="event-chip ${clsClean}" style="--event-color:${e.color}${mixStyle}" data-event="${e.id}">${e.allDay?`<span class="chip-allday">Ganztägig</span>`:`<span class="chip-time">${esc(e.start)}</span>`}<span class="chip-title">${esc(e.title)}</span></button>`}
 
+let liveZoom=null;
+let zoomAnimRaf=null;
 function getGridZoom(){
+  if(liveZoom!==null)return liveZoom;
   let z=parseFloat(data&&data.gridZoom);
   if(!Number.isFinite(z))return 1;
-  return Math.max(0.75,Math.min(2.5,Math.round(z*100)/100));
+  return Math.max(0.75,Math.min(2.5,Math.round(z*1000)/1000));
 }
 function pxPerMin(){
   return getGridZoom();
 }
 function applyGridZoomCSS(){
   let z=getGridZoom();
-  document.documentElement.style.setProperty('--hour-h',(60*z)+'px');
+  document.documentElement.style.setProperty('--hour-h',(60*z).toFixed(2)+'px');
   let zc=document.getElementById('zoomControls');
   let zv=document.getElementById('zoomResetBtn');
   if(zc)zc.classList.toggle('hidden',view==='month');
   if(zv)zv.textContent=Math.round(z*100)+'%';
 }
-function setGridZoom(nextZ,preserveScroll=true){
-  let clamped=Math.max(0.75,Math.min(2.5,Math.round(nextZ*20)/20));
+function applyLiveGridScale(nextZ,anchorClientY=null){
+  let clamped=Math.max(0.75,Math.min(2.5,nextZ));
   let oldZ=getGridZoom();
-  if(Math.abs(clamped-oldZ)<0.001)return;
   let sc=document.querySelector('.weekview,.dayview');
-  let ratio=sc&&sc.scrollHeight>0?sc.scrollTop/oldZ:0;
-  data.gridZoom=clamped;
+  let anchorOffset=0,anchorContentY=0;
+  if(sc){
+    let rect=sc.getBoundingClientRect();
+    let headH=view==='week'?48:0;
+    anchorOffset=(anchorClientY!==null?Math.max(headH,Math.min(rect.height,anchorClientY-rect.top)):rect.height*0.35)-headH;
+    anchorContentY=(sc.scrollTop+anchorOffset)/oldZ;
+  }
+  liveZoom=clamped;
+  document.documentElement.style.setProperty('--hour-h',(60*clamped).toFixed(2)+'px');
+  let zv=document.getElementById('zoomResetBtn');
+  if(zv)zv.textContent=Math.round(clamped*100)+'%';
+
+  // Update container heights & event positions directly without rebuilding the DOM
+  if(sc){
+    let cols=sc.querySelectorAll('.daycolumn,.day-canvas');
+    let times=sc.querySelectorAll('.time-label,.day-time');
+    let minH=times.length?parseInt(times[0].textContent,10):6;
+    let totalH=Math.round(times.length*60*clamped);
+    cols.forEach(c=>{c.style.height=totalH+'px'});
+    sc.querySelectorAll('.eventblock').forEach(el=>{
+      let sm=parseFloat(el.dataset.startMin);
+      let dm=parseFloat(el.dataset.durMin);
+      if(Number.isFinite(sm)&&Number.isFinite(dm)){
+        el.style.top=((sm-minH*60)*clamped)+'px';
+        el.style.height=Math.max(22*clamped,dm*clamped)+'px';
+      }
+    });
+    sc.querySelectorAll('.now-line,.week-now-line').forEach(nl=>{
+      let nm=parseFloat(nl.dataset.nowMin);
+      if(!Number.isFinite(nm)){
+        let now=new Date();
+        nm=now.getHours()*60+now.getMinutes();
+        nl.dataset.nowMin=String(nm);
+      }
+      nl.style.top=((nm-minH*60)*clamped)+'px';
+    });
+    sc.scrollTop=Math.max(0,Math.round(anchorContentY*clamped-anchorOffset));
+  }
+}
+function commitGridZoom(){
+  let z=Math.max(0.75,Math.min(2.5,Math.round(getGridZoom()*100)/100));
+  liveZoom=null;
+  data.gridZoom=z;
   save();
   applyGridZoomCSS();
-  render();
-  if(preserveScroll){
-    let newSc=document.querySelector('.weekview,.dayview');
-    if(newSc)newSc.scrollTop=Math.round(ratio*clamped);
-  }
+}
+function animateGridZoomTo(targetZ,anchorClientY=null){
+  if(zoomAnimRaf){cancelAnimationFrame(zoomAnimRaf);zoomAnimRaf=null}
+  let startZ=getGridZoom();
+  let endZ=Math.max(0.75,Math.min(2.5,Math.round(targetZ*100)/100));
+  if(Math.abs(endZ-startZ)<0.005){applyLiveGridScale(endZ,anchorClientY);commitGridZoom();return}
+  let t0=performance.now(),dur=180;
+  const step=now=>{
+    let p=Math.min(1,(now-t0)/dur);
+    let ease=1-Math.pow(1-p,3);
+    applyLiveGridScale(startZ+(endZ-startZ)*ease,anchorClientY);
+    if(p<1){
+      zoomAnimRaf=requestAnimationFrame(step);
+    }else{
+      zoomAnimRaf=null;
+      commitGridZoom();
+    }
+  };
+  zoomAnimRaf=requestAnimationFrame(step);
 }
 function getGridBounds(){
   let s=parseInt(data&&data.gridStartHour,10);
@@ -1212,10 +1269,10 @@ function rangeHours(events){
   if(max<=min)max=Math.min(24,min+1);
   return [Math.max(0,min),Math.min(24,max)];
 }
-function weekView(){let start=startWeek(cursor),days=Array.from({length:7},(_,i)=>addDays(start,i)),all=days.flatMap(visibleEvents),[min,max]=rangeHours(all),height=Math.round((max-min)*60*pxPerMin());let html=`<div class="weekview"><div class="timehead"><span class="month-kw-pill">KW ${isoWeekNumber(start)}</span></div>`+days.map(d=>{let dAllDay=visibleEvents(d).filter(e=>e.allDay).sort(sortEvents),adCols=[...new Set(dAllDay.map(e=>e.color).filter(Boolean))],multiW=adCols.length>1,adCol=adCols.length===1?adCols[0]:'',wStyle=multiW?`style="--allday-mix-bg:${esc(mixedWashBackground(adCols,'panel',36))}"`:(adCol?`style="--allday-color:${adCol}"`:'');return `<div class="colhead ${[0,6].includes(d.getDay())?'weekend':''} ${sameDay(d,new Date())?'today':''} ${dAllDay.length?'has-allday':''} ${adCol?'has-allday-bg':''} ${multiW?'has-multi-allday-bg':''}" ${wStyle}><span>${fmt(d,{weekday:'short'}).toUpperCase()}</span><strong>${d.getDate()}</strong>${dAllDay.length?`<div class="col-allday-list">${dAllDay.map(e=>`<button type="button" class="col-allday-tag" style="--event-color:${e.color}" data-event="${e.id}">${esc(e.title)}</button>`).join('')}</div>`:''}</div>`}).join('')+`<div class="time-labels">${Array.from({length:max-min},(_,i)=>`<div class="time-label">${String(min+i).padStart(2,'0')}:00</div>`).join('')}</div>`;for(let d of days){let allDayCol=visibleEvents(d).filter(e=>e.allDay),adColsC=[...new Set(allDayCol.map(e=>e.color).filter(Boolean))],multiC=adColsC.length>1,adCol=adColsC.length===1?adColsC[0]:'',cMix=multiC?`;--allday-mix-bg:${esc(mixedWashBackground(adColsC,'panel',22))}`:(adCol?`;--allday-color:${adCol}`:''),items=visibleEvents(d).filter(e=>!e.allDay).sort((a,b)=>timeMin(a.start)-timeMin(b.start)),blocks=layoutOverlap(items);html+=`<div class="daycolumn ${[0,6].includes(d.getDay())?'weekend':''} ${sameDay(d,new Date())?'todaycol':''} ${adCol?'has-allday-bg':''} ${multiC?'has-multi-allday-bg':''}" data-date="${dateISO(d)}" style="height:${height}px${cMix}">`;for(let b of blocks){let e=b.e,z=pxPerMin(),top=(timeMin(e.start)-min*60)*z,dur=Math.max(22*z,(timeMin(e.end)-timeMin(e.start))*z);html+=`<div class="eventblock${dur<=45?' short-ev':''}" data-event="${e.id}" style="--event-color:${e.color};top:${top}px;height:${dur}px;left:calc(${b.left}% + 2px);width:calc(${b.width}% - 4px)"><div class="week-ev-head"><span class="week-ev-time">${esc(e.start)}–${esc(e.end)}</span><span class="week-ev-title">${esc(e.title)}</span></div><div class="resize-handle top" data-resize="top" title="Gedrückt halten & ziehen, um Startzeit zu ändern"></div><div class="resize-handle bottom" data-resize="bottom" title="Gedrückt halten & ziehen, um Endzeit zu ändern"></div></div>`}let now=new Date();if(sameDay(d,now)){let mins=now.getHours()*60+now.getMinutes();if(mins>=min*60&&mins<=max*60){let nowTop=(mins-min*60)*pxPerMin(),nowLabel=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;html+=`<div class="week-now-line" data-week-now-line="1" style="top:${nowTop}px"><span class="week-now-badge">${nowLabel}</span></div>`}}html+='</div>'}return html+'</div>'}
+function weekView(){let start=startWeek(cursor),days=Array.from({length:7},(_,i)=>addDays(start,i)),all=days.flatMap(visibleEvents),[min,max]=rangeHours(all),height=Math.round((max-min)*60*pxPerMin());let html=`<div class="weekview"><div class="timehead"><span class="month-kw-pill">KW ${isoWeekNumber(start)}</span></div>`+days.map(d=>{let dAllDay=visibleEvents(d).filter(e=>e.allDay).sort(sortEvents),adCols=[...new Set(dAllDay.map(e=>e.color).filter(Boolean))],multiW=adCols.length>1,adCol=adCols.length===1?adCols[0]:'',wStyle=multiW?`style="--allday-mix-bg:${esc(mixedWashBackground(adCols,'panel',36))}"`:(adCol?`style="--allday-color:${adCol}"`:'');return `<div class="colhead ${[0,6].includes(d.getDay())?'weekend':''} ${sameDay(d,new Date())?'today':''} ${dAllDay.length?'has-allday':''} ${adCol?'has-allday-bg':''} ${multiW?'has-multi-allday-bg':''}" ${wStyle}><span>${fmt(d,{weekday:'short'}).toUpperCase()}</span><strong>${d.getDate()}</strong>${dAllDay.length?`<div class="col-allday-list">${dAllDay.map(e=>`<button type="button" class="col-allday-tag" style="--event-color:${e.color}" data-event="${e.id}">${esc(e.title)}</button>`).join('')}</div>`:''}</div>`}).join('')+`<div class="time-labels">${Array.from({length:max-min},(_,i)=>`<div class="time-label">${String(min+i).padStart(2,'0')}:00</div>`).join('')}</div>`;for(let d of days){let allDayCol=visibleEvents(d).filter(e=>e.allDay),adColsC=[...new Set(allDayCol.map(e=>e.color).filter(Boolean))],multiC=adColsC.length>1,adCol=adColsC.length===1?adColsC[0]:'',cMix=multiC?`;--allday-mix-bg:${esc(mixedWashBackground(adColsC,'panel',22))}`:(adCol?`;--allday-color:${adCol}`:''),items=visibleEvents(d).filter(e=>!e.allDay).sort((a,b)=>timeMin(a.start)-timeMin(b.start)),blocks=layoutOverlap(items);html+=`<div class="daycolumn ${[0,6].includes(d.getDay())?'weekend':''} ${sameDay(d,new Date())?'todaycol':''} ${adCol?'has-allday-bg':''} ${multiC?'has-multi-allday-bg':''}" data-date="${dateISO(d)}" style="height:${height}px${cMix}">`;for(let b of blocks){let e=b.e,z=pxPerMin(),top=(timeMin(e.start)-min*60)*z,dur=Math.max(22*z,(timeMin(e.end)-timeMin(e.start))*z);html+=`<div class="eventblock${dur<=45?' short-ev':''}" data-event="${e.id}" data-start-min="${timeMin(e.start)}" data-dur-min="${Math.max(15,timeMin(e.end)-timeMin(e.start))}" style="--event-color:${e.color};top:${top}px;height:${dur}px;left:calc(${b.left}% + 2px);width:calc(${b.width}% - 4px)"><div class="week-ev-head"><span class="week-ev-time">${esc(e.start)}–${esc(e.end)}</span><span class="week-ev-title">${esc(e.title)}</span></div><div class="resize-handle top" data-resize="top" title="Gedrückt halten & ziehen, um Startzeit zu ändern"></div><div class="resize-handle bottom" data-resize="bottom" title="Gedrückt halten & ziehen, um Endzeit zu ändern"></div></div>`}let now=new Date();if(sameDay(d,now)){let mins=now.getHours()*60+now.getMinutes();if(mins>=min*60&&mins<=max*60){let nowTop=(mins-min*60)*pxPerMin(),nowLabel=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;html+=`<div class="week-now-line" data-week-now-line="1" data-now-min="${mins}" style="top:${nowTop}px"><span class="week-now-badge">${nowLabel}</span></div>`}}html+='</div>'}return html+'</div>'}
 function layoutOverlap(items){let out=[],groups=[];for(let e of items){let s=timeMin(e.start),en=timeMin(e.end);let group=groups.find(g=>g.some(x=>timeMin(x.end)>s&&timeMin(x.start)<en));if(group)group.push(e);else groups.push([e])}for(let g of groups){let n=g.length;g.forEach((e,i)=>out.push({e,left:i*100/n,width:100/n}))}return out}
-function dayView(){let items=visibleEvents(cursor),allDay=items.filter(e=>e.allDay).sort(sortEvents),timed=items.filter(e=>!e.allDay).sort((a,b)=>timeMin(a.start)-timeMin(b.start)),[min,max]=rangeHours(timed),height=Math.round((max-min)*60*pxPerMin()),blocks=layoutOverlap(timed);let html='<div class="all-day-row"><span class="all-day-label">GANZTÄGIG</span>'+allDay.map(e=>`<button class="all-day-pill" style="--event-color:${e.color}" data-event="${e.id}">${esc(e.title)}</button>`).join('')+'</div><div class="dayview"><div class="day-times">'+Array.from({length:max-min},(_,i)=>`<div class="day-time">${String(min+i).padStart(2,'0')}:00</div>`).join('')+'</div><div class="day-canvas" data-date="'+dateISO(cursor)+'" style="height:'+height+'px">';for(let i=0;i<max-min;i++)html+='<div class="day-line"></div>';for(let b of blocks){let e=b.e,z=pxPerMin(),top=(timeMin(e.start)-min*60)*z,dur=Math.max(22*z,(timeMin(e.end)-timeMin(e.start))*z);html+=`<div class="eventblock${dur<=45?' short-ev':''}" data-event="${e.id}" style="--event-color:${e.color};top:${top}px;height:${dur}px;left:calc(${b.left}% + 3px);width:calc(${b.width}% - 6px)"><b>${esc(e.title)}</b><small>${esc(e.start)}–${esc(e.end)}</small><div class="resize-handle top" data-resize="top" title="Gedrückt halten & ziehen, um Startzeit zu ändern"></div><div class="resize-handle bottom" data-resize="bottom" title="Gedrückt halten & ziehen, um Endzeit zu ändern"></div></div>`}
-let now=new Date();if(sameDay(cursor,now)){let mins=now.getHours()*60+now.getMinutes();if(mins>=min*60&&mins<=max*60){let nowTop=(mins-min*60)*pxPerMin(),nowLabel=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;html+=`<div class="now-line" data-now-line="1" style="top:${nowTop}px"><span class="now-badge">${nowLabel}</span></div>`}}
+function dayView(){let items=visibleEvents(cursor),allDay=items.filter(e=>e.allDay).sort(sortEvents),timed=items.filter(e=>!e.allDay).sort((a,b)=>timeMin(a.start)-timeMin(b.start)),[min,max]=rangeHours(timed),height=Math.round((max-min)*60*pxPerMin()),blocks=layoutOverlap(timed);let html='<div class="all-day-row"><span class="all-day-label">GANZTÄGIG</span>'+allDay.map(e=>`<button class="all-day-pill" style="--event-color:${e.color}" data-event="${e.id}">${esc(e.title)}</button>`).join('')+'</div><div class="dayview"><div class="day-times">'+Array.from({length:max-min},(_,i)=>`<div class="day-time">${String(min+i).padStart(2,'0')}:00</div>`).join('')+'</div><div class="day-canvas" data-date="'+dateISO(cursor)+'" style="height:'+height+'px">';for(let i=0;i<max-min;i++)html+='<div class="day-line"></div>';for(let b of blocks){let e=b.e,z=pxPerMin(),top=(timeMin(e.start)-min*60)*z,dur=Math.max(22*z,(timeMin(e.end)-timeMin(e.start))*z);html+=`<div class="eventblock${dur<=45?' short-ev':''}" data-event="${e.id}" data-start-min="${timeMin(e.start)}" data-dur-min="${Math.max(15,timeMin(e.end)-timeMin(e.start))}" style="--event-color:${e.color};top:${top}px;height:${dur}px;left:calc(${b.left}% + 3px);width:calc(${b.width}% - 6px)"><b>${esc(e.title)}</b><small>${esc(e.start)}–${esc(e.end)}</small><div class="resize-handle top" data-resize="top" title="Gedrückt halten & ziehen, um Startzeit zu ändern"></div><div class="resize-handle bottom" data-resize="bottom" title="Gedrückt halten & ziehen, um Endzeit zu ändern"></div></div>`}
+let now=new Date();if(sameDay(cursor,now)){let mins=now.getHours()*60+now.getMinutes();if(mins>=min*60&&mins<=max*60){let nowTop=(mins-min*60)*pxPerMin(),nowLabel=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;html+=`<div class="now-line" data-now-line="1" data-now-min="${mins}" style="top:${nowTop}px"><span class="now-badge">${nowLabel}</span></div>`}}
 return html+'</div></div>'}
 function minToTime(m){m=Math.max(0,Math.min(23*60+45,Math.round(m)));return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`}
 let suppressClickUntil=0;
@@ -2999,13 +3056,15 @@ if(menuBtnEl)menuBtnEl.onclick=openMenuModal;
 const zOut=document.getElementById('zoomOutBtn');
 const zIn=document.getElementById('zoomInBtn');
 const zReset=document.getElementById('zoomResetBtn');
-if(zOut)zOut.onclick=()=>setGridZoom(getGridZoom()-0.25);
-if(zIn)zIn.onclick=()=>setGridZoom(getGridZoom()+0.25);
-if(zReset)zReset.onclick=()=>setGridZoom(1);
+if(zOut)zOut.onclick=()=>animateGridZoomTo(getGridZoom()-0.25);
+if(zIn)zIn.onclick=()=>animateGridZoomTo(getGridZoom()+0.25);
+if(zReset)zReset.onclick=()=>animateGridZoomTo(1);
 
-let pinchState=null;
+let pinchState=null,pinchRaf=null,pinchPending=null;
 document.getElementById('calendar').addEventListener('touchstart',ev=>{
   if(view==='month'||ev.touches.length!==2)return;
+  if(zoomAnimRaf){cancelAnimationFrame(zoomAnimRaf);zoomAnimRaf=null}
+  swipeState=null;
   let t1=ev.touches[0],t2=ev.touches[1];
   pinchState={
     dist:Math.hypot(t2.clientX-t1.clientX,t2.clientY-t1.clientY),
@@ -3017,17 +3076,31 @@ document.getElementById('calendar').addEventListener('touchmove',ev=>{
   if(ev.cancelable)ev.preventDefault();
   let t1=ev.touches[0],t2=ev.touches[1];
   let dist=Math.hypot(t2.clientX-t1.clientX,t2.clientY-t1.clientY);
-  if(pinchState.dist>20){
-    let factor=dist/pinchState.dist;
-    let nextZ=Math.max(0.75,Math.min(2.5,Math.round(pinchState.startZoom*factor*20)/20));
-    if(Math.abs(nextZ-getGridZoom())>=0.05){
-      setGridZoom(nextZ,true);
+  let midY=(t1.clientY+t2.clientY)/2;
+  if(pinchState.dist>16){
+    let targetZ=pinchState.startZoom*(dist/pinchState.dist);
+    pinchPending={z:targetZ,y:midY};
+    if(!pinchRaf){
+      pinchRaf=requestAnimationFrame(()=>{
+        pinchRaf=null;
+        if(pinchPending){
+          applyLiveGridScale(pinchPending.z,pinchPending.y);
+          pinchPending=null;
+        }
+      });
     }
   }
 },{passive:false});
-document.getElementById('calendar').addEventListener('touchend',ev=>{
-  if(ev.touches.length<2)pinchState=null;
-},{passive:true});
+const finishPinch=ev=>{
+  if(pinchState&&(!ev.touches||ev.touches.length<2)){
+    if(pinchRaf){cancelAnimationFrame(pinchRaf);pinchRaf=null}
+    if(pinchPending){applyLiveGridScale(pinchPending.z,pinchPending.y);pinchPending=null}
+    pinchState=null;
+    commitGridZoom();
+  }
+};
+document.getElementById('calendar').addEventListener('touchend',finishPinch,{passive:true});
+document.getElementById('calendar').addEventListener('touchcancel',finishPinch,{passive:true});
 
 render();
 function resyncAllReminders(){
