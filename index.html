@@ -848,25 +848,26 @@ function activatePendingDupDrag(){
         return;
       }
       let newHtml=weekView();
-      calRoot.innerHTML=`<div class="calendar-track" style="transform:translate3d(${deltaWeeks>0?'100%':'-100%'},0,0)">${newHtml}</div>`;
-      let freshEl=calRoot.querySelector(`.eventblock[data-event="${pendingDup.id}"]`);
+      calRoot.innerHTML=`<div class="calendar-track" style="transform:translate3d(${deltaWeeks>0?'-100%':'100%'},0,0)">${newHtml}</div>`;
       let freshScroller=calRoot.querySelector('.weekview');
       if(freshScroller){
-        freshScroller.scrollTop=prevScroll;
         freshScroller.classList.add('dragging-lock');
+        freshScroller.scrollTop=prevScroll;
         scroller=freshScroller;
       }
-      if(freshEl){
-        el=freshEl;
-        el.classList.add('duplicating-ev');
-        el.style.left='4px';
-        el.style.width='calc(100% - 8px)';
-        el.style.top=(pendingDup.startM-minHour*60)+'px';
-        let wt=el.querySelector('.week-ev-time');
-        if(wt)wt.textContent=`${minToTime(pendingDup.startM)}–${minToTime(pendingDup.endM)}`;
-        el.addEventListener('touchstart',onElTouchStart,{passive:false});
-        el.addEventListener('mousedown',onElMouseDown);
+      calRoot.querySelectorAll(`.weekview .eventblock[data-event="${pendingDup.id}"]`).forEach(dupEl=>{
+        if(dupEl!==el)dupEl.style.visibility='hidden';
+      });
+      let targetCol=calRoot.querySelector(`.weekview .daycolumn[data-date="${nextDate}"]`);
+      if(targetCol){
+        targetCol.appendChild(el);
       }
+      el.classList.add('duplicating-ev');
+      el.style.left='4px';
+      el.style.width='calc(100% - 8px)';
+      el.style.top=(pendingDup.startM-minHour*60)+'px';
+      let wt=el.querySelector('.week-ev-time');
+      if(wt)wt.textContent=`${minToTime(pendingDup.startM)}–${minToTime(pendingDup.endM)}`;
       updatePills();
       let nextTrack=calRoot.querySelector('.calendar-track');
       const completeSwap=()=>{
@@ -880,8 +881,7 @@ function activatePendingDupDrag(){
       };
       if(nextTrack){
         requestAnimationFrame(()=>{
-          void nextTrack.offsetWidth;
-          nextTrack.style.transition='transform 210ms cubic-bezier(.2,.7,.2,1)';
+          nextTrack.style.transition='transform 190ms cubic-bezier(.2,.7,.2,1)';
           nextTrack.style.transform='translate3d(0,0,0)';
           let doneIn=false;
           const finishIn=()=>{
@@ -890,7 +890,7 @@ function activatePendingDupDrag(){
             completeSwap();
           };
           nextTrack.addEventListener('transitionend',finishIn,{once:true});
-          setTimeout(finishIn,250);
+          setTimeout(finishIn,240);
         });
       }else{
         completeSwap();
@@ -905,10 +905,10 @@ function activatePendingDupDrag(){
         swapped=true;
         finishDupWeekSwap();
       };
-      oldTrack.style.transition='transform 180ms cubic-bezier(.2,.7,.2,1)';
+      oldTrack.style.transition='transform 170ms cubic-bezier(.2,.7,.2,1)';
       oldTrack.style.transform=`translate3d(${deltaWeeks>0?-width:width}px,0,0)`;
       oldTrack.addEventListener('transitionend',onSlideOut,{once:true});
-      setTimeout(onSlideOut,220);
+      setTimeout(onSlideOut,210);
     }else{
       finishDupWeekSwap();
     }
