@@ -783,6 +783,7 @@ function activatePendingDupDrag(){
   let weekStepTimer=null;
   let lastPt=null;
   let isDupWeekTransitioning=false;
+  let releaseWhileTransitioning=false;
 
   const stopTimers=()=>{
     if(autoScrollTimer){clearInterval(autoScrollTimer);autoScrollTimer=null}
@@ -818,6 +819,7 @@ function activatePendingDupDrag(){
   const shiftWeekBy=(deltaWeeks)=>{
     if(!pendingDup||view!=='week'||isDupWeekTransitioning)return;
     isDupWeekTransitioning=true;
+    releaseWhileTransitioning=false;
     let curStart=startWeek(cursor);
     let nextStart=addDays(curStart,deltaWeeks*7);
     let offsetInWeek=Math.max(0,Math.min(6,Math.round((parseDate(pendingDup.targetDate)-curStart)/(1000*60*60*24))));
@@ -827,7 +829,11 @@ function activatePendingDupDrag(){
     let oldTrack=calRoot?calRoot.querySelector('.calendar-track'):null;
 
     const finishDupWeekSwap=()=>{
-      if(!pendingDup){isDupWeekTransitioning=false;return;}
+      if(!pendingDup){
+        isDupWeekTransitioning=false;
+        releaseWhileTransitioning=false;
+        return;
+      }
       cursor=nextStart;
       selected=nextDate;
       pendingDup.targetDate=nextDate;
@@ -837,7 +843,10 @@ function activatePendingDupDrag(){
       if(hEl){
         hEl.innerHTML=`${esc(titleText())} <span class="kw-badge" title="Kalenderwoche">${esc(headerKwLabel())}</span>`;
       }
-      if(!calRoot){isDupWeekTransitioning=false;return;}
+      if(!calRoot){
+        isDupWeekTransitioning=false;
+        return;
+      }
       let newHtml=weekView();
       calRoot.innerHTML=`<div class="calendar-track" style="transform:translate3d(${deltaWeeks>0?'100%':'-100%'},0,0)">${newHtml}</div>`;
       let freshEl=calRoot.querySelector(`.eventblock[data-event="${pendingDup.id}"]`);
@@ -860,6 +869,15 @@ function activatePendingDupDrag(){
       }
       updatePills();
       let nextTrack=calRoot.querySelector('.calendar-track');
+      const completeSwap=()=>{
+        if(nextTrack){nextTrack.style.transition='';nextTrack.style.transform='';}
+        isDupWeekTransitioning=false;
+        if(releaseWhileTransitioning){
+          releaseWhileTransitioning=false;
+          cleanupDupListeners();
+          commitPendingDup();
+        }
+      };
       if(nextTrack){
         requestAnimationFrame(()=>{
           void nextTrack.offsetWidth;
@@ -869,14 +887,13 @@ function activatePendingDupDrag(){
           const finishIn=()=>{
             if(doneIn)return;
             doneIn=true;
-            if(nextTrack){nextTrack.style.transition='';nextTrack.style.transform='';}
-            isDupWeekTransitioning=false;
+            completeSwap();
           };
           nextTrack.addEventListener('transitionend',finishIn,{once:true});
           setTimeout(finishIn,250);
         });
       }else{
-        isDupWeekTransitioning=false;
+        completeSwap();
       }
     };
 
@@ -995,9 +1012,17 @@ function activatePendingDupDrag(){
     if(!pendingDup)return;
     let endPt=ev&&ev.changedTouches&&ev.changedTouches[0]?ev.changedTouches[0]:lastPt;
     let hitCancel=endPt?isOverCancel(endPt.clientX,endPt.clientY):false;
+    if(hitCancel){
+      cleanupDupListeners();
+      cancelPendingDup();
+      return;
+    }
+    if(isDupWeekTransitioning){
+      releaseWhileTransitioning=true;
+      return;
+    }
     cleanupDupListeners();
-    if(hitCancel)cancelPendingDup();
-    else commitPendingDup();
+    commitPendingDup();
   };
   const onMM=ev=>{
     if(!pendingDup||!isPointerDown)return;
@@ -1007,9 +1032,17 @@ function activatePendingDupDrag(){
     if(!pendingDup||!isPointerDown)return;
     isPointerDown=false;
     let hitCancel=isOverCancel(ev.clientX,ev.clientY);
+    if(hitCancel){
+      cleanupDupListeners();
+      cancelPendingDup();
+      return;
+    }
+    if(isDupWeekTransitioning){
+      releaseWhileTransitioning=true;
+      return;
+    }
     cleanupDupListeners();
-    if(hitCancel)cancelPendingDup();
-    else commitPendingDup();
+    commitPendingDup();
   };
   const onElTouchStart=ev=>{
     if(!pendingDup||ev.touches.length!==1)return;
