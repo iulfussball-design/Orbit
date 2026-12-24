@@ -1079,38 +1079,80 @@ function wireEvents(){
       el.addEventListener('contextmenu',ev=>ev.preventDefault());
       const stopAutoScroll=()=>{if(autoScrollTimer){clearInterval(autoScrollTimer);autoScrollTimer=null}};
       const stopWeekStep=()=>{if(weekStepTimer){clearTimeout(weekStepTimer);weekStepTimer=null}};
+      let isWeekTransitioning=false;
       const shiftWeekWhileDragging=(deltaWeeks)=>{
-        if(!drag||!drag.active||view!=='week')return;
+        if(!drag||!drag.active||view!=='week'||isWeekTransitioning)return;
+        isWeekTransitioning=true;
         let curStart=startWeek(cursor);
         let nextStart=addDays(curStart,deltaWeeks*7);
         let offsetInWeek=Math.max(0,Math.min(6,Math.round((parseDate(drag.targetDate)-curStart)/(1000*60*60*24))));
         let nextDate=dateISO(addDays(nextStart,offsetInWeek));
-        cursor=nextStart;
-        selected=nextDate;
-        drag.targetDate=nextDate;
         let prevScroll=drag.scroller?drag.scroller.scrollTop:0;
-        // Re-render calendar shell without calling wireEvents on the dragged node so our listeners stay active
-        document.getElementById('heading').innerHTML=`${esc(titleText())} <span class="kw-badge" title="Kalenderwoche">${esc(headerKwLabel())}</span>`;
         let calRoot=document.getElementById('calendar');
-        calRoot.innerHTML=`<div class="calendar-track">${weekView()}</div>`;
-        let freshWv=calRoot.querySelector('.weekview');
-        if(freshWv){
-          freshWv.classList.add('dragging-lock');
-          freshWv.scrollTop=prevScroll;
-          drag.scroller=freshWv;
-          drag.startScrollTop=freshWv.scrollTop;
-        }
-        let targetCol=calRoot.querySelector(`.weekview .daycolumn[data-date="${nextDate}"]`);
-        if(targetCol){
-          targetCol.appendChild(el);
-          drag.colEl=targetCol;
-        }
-        el.classList.add('dragging-ev');
-        el.style.left='4px';
-        el.style.width='calc(100% - 8px)';
-        if(drag.pill){
-          let dObj=parseDate(drag.targetDate);
-          drag.pill.textContent=`${fmt(dObj,{weekday:'short',day:'numeric',month:'short'})} · ${minToTime(drag.newStart)} – ${minToTime(drag.newEnd)}`;
+        let oldTrack=calRoot?calRoot.querySelector('.calendar-track'):null;
+
+        const finishWeekSwap=()=>{
+          cursor=nextStart;
+          selected=nextDate;
+          drag.targetDate=nextDate;
+          document.getElementById('heading').innerHTML=`${esc(titleText())} <span class="kw-badge" title="Kalenderwoche">${esc(headerKwLabel())}</span>`;
+          let newHtml=weekView();
+          calRoot.innerHTML=`<div class="calendar-track" style="transform:translate3d(${deltaWeeks>0?'-100%':'100%'},0,0)">${newHtml}</div>`;
+          let freshWv=calRoot.querySelector('.weekview');
+          if(freshWv){
+            freshWv.classList.add('dragging-lock');
+            freshWv.scrollTop=prevScroll;
+            drag.scroller=freshWv;
+            drag.startScrollTop=freshWv.scrollTop;
+          }
+          // Render the dragged event cleanly on targetCol while keeping its original occurrence in data.events untouched until drop
+          let targetCol=calRoot.querySelector(`.weekview .daycolumn[data-date="${nextDate}"]`);
+          if(targetCol){
+            targetCol.appendChild(el);
+            drag.colEl=targetCol;
+          }
+          el.classList.add('dragging-ev');
+          el.style.left='4px';
+          el.style.width='calc(100% - 8px)';
+          el.style.top=(drag.newStart-drag.minHour*60)+'px';
+          if(drag.pill){
+            let dObj=parseDate(drag.targetDate);
+            drag.pill.textContent=`${fmt(dObj,{weekday:'short',day:'numeric',month:'short'})} · ${minToTime(drag.newStart)} – ${minToTime(drag.newEnd)}`;
+          }
+          let nextTrack=calRoot.querySelector('.calendar-track');
+          if(nextTrack){
+            requestAnimationFrame(()=>{
+              nextTrack.style.transition='transform 190ms cubic-bezier(.2,.7,.2,1)';
+              nextTrack.style.transform='translate3d(0,0,0)';
+              nextTrack.addEventListener('transitionend',()=>{
+                nextTrack.style.transition='';
+                nextTrack.style.transform='';
+                isWeekTransitioning=false;
+              },{once:true});
+              setTimeout(()=>{
+                if(nextTrack){nextTrack.style.transition='';nextTrack.style.transform='';}
+                isWeekTransitioning=false;
+              },240);
+            });
+          }else{
+            isWeekTransitioning=false;
+          }
+        };
+
+        if(oldTrack&&calRoot){
+          let width=calRoot.clientWidth||360;
+          let swapped=false;
+          const onSlideOut=()=>{
+            if(swapped)return;
+            swapped=true;
+            finishWeekSwap();
+          };
+          oldTrack.style.transition='transform 170ms cubic-bezier(.2,.7,.2,1)';
+          oldTrack.style.transform=`translate3d(${deltaWeeks>0?-width:width}px,0,0)`;
+          oldTrack.addEventListener('transitionend',onSlideOut,{once:true});
+          setTimeout(onSlideOut,210);
+        }else{
+          finishWeekSwap();
         }
       };
       const activateDrag=()=>{
