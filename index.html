@@ -1105,6 +1105,12 @@ function wireEvents(){
             drag.scroller=freshWv;
             drag.startScrollTop=freshWv.scrollTop;
           }
+          // Hide the static original copy of this event while dragging so returning to the start week does not show a duplicate
+          if(drag.eObj&&drag.eObj.id){
+            calRoot.querySelectorAll(`.weekview .eventblock[data-event="${drag.eObj.id}"]`).forEach(dupEl=>{
+              if(dupEl!==el)dupEl.style.visibility='hidden';
+            });
+          }
           // Render the dragged event cleanly on targetCol while keeping its original occurrence in data.events untouched until drop
           let targetCol=calRoot.querySelector(`.weekview .daycolumn[data-date="${nextDate}"]`);
           if(targetCol){
