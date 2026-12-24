@@ -2010,13 +2010,8 @@ function detail(id){let e=data.events.find(x=>x.id===id);if(!e)return;modal(`<di
 <div class="detail-meta">🔁 ${(()=>{let rec=normalizeRecurrence(e);if(rec.freq==='none')return'Einmaliger Termin';let map={daily:'Jeden Tag',weekly:'Jede Woche',monthly:'Jeden Monat',yearly:'Jedes Jahr'};return`Wiederholung: ${map[rec.freq]||rec.freq} (bis ${fmtDMY(rec.until||e.date)})`})()}</div>
 <div class="detail-meta">🔔 ${(()=>{let list=eventReminders(e);if(!list.length)return'Keine Erinnerung';return'Erinnerungen: '+list.map(fmtReminder).join(', ')})()}</div>${e.location?`<div class="detail-meta">⌖ ${esc(e.location)} <a class="maps-link" style="margin-left:8px;padding:5px 8px" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.location)}" target="_blank" rel="noopener noreferrer">Maps öffnen</a></div>`:''}${e.note?`<div class="detail-note">${esc(e.note)}</div>`:''}<div class="modal-actions"><div class="right-actions"><button type="button" class="subbtn" id="duplicateDetail">Duplizieren</button><button class="primary" id="editDetail">Bearbeiten</button></div></div>`);document.getElementById('editDetail').onclick=()=>eventForm(e);
 document.getElementById('duplicateDetail').onclick=()=>{
-  let srcCopy={...e,id:null};
-  if(!srcCopy.repeatFreq||srcCopy.repeatFreq==='none'){
-    srcCopy.repeatFreq='weekly';
-    srcCopy.repeatInterval=1;
-    srcCopy.repeatUntil=dateISO(addDays(parseDate(srcCopy.date),56));
-  }
-  eventForm(srcCopy,{isDuplicate:true});
+  closeModal();
+  startDuplicatePlacement(e);
 };document.getElementById('deleteDetail').onclick=()=>{pushUndo(`Termin „${e.title}“ gelöscht`);data.events=data.events.filter(x=>x.id!==e.id);data.trash.push({...e,deletedAt:Date.now()});cancelEventPushReminders(e.id);save();closeModal();render()}}
 function dayListBody(d){let items=visibleEvents(d).sort(sortEvents);return `<div class="day-list">${items.length?items.map(e=>`<div class="event-row"><button class="list-event" data-id="${e.id}"><span class="dot" style="--event-color:${e.color}"></span><span class="list-event-main"><span class="list-event-time">${e.allDay?'Ganztägig':`${esc(e.start)} – ${esc(e.end)}`}</span><span class="list-event-title">${esc(e.title)}</span></span></button><button class="trash-btn" data-delete-id="${e.id}" aria-label="Termin in den Papierkorb verschieben" title="In den Papierkorb verschieben">🗑</button></div>`).join(''):'<div class="empty">Keine Termine an diesem Tag.</div>'}</div>`}
 function wireDayListItems(getDate){document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>detail(b.dataset.id));document.querySelectorAll('[data-delete-id]').forEach(b=>b.onclick=()=>{let x=data.events.find(e=>e.id===b.dataset.deleteId);if(x){pushUndo(`Termin „${x.title}“ gelöscht`);data.events=data.events.filter(e=>e.id!==x.id);data.trash.push({...x,deletedAt:Date.now()});cancelEventPushReminders(x.id);save();let cur=getDate();let tr=document.getElementById('dayListTrack');if(tr){tr.innerHTML=dayListBody(parseDate(cur));wireDayListItems(getDate)}render()}})}
