@@ -802,39 +802,87 @@ function activatePendingDupDrag(){
   };
   updatePills();
 
+  let isDupWeekTransitioning=false;
   const shiftWeekBy=(deltaWeeks)=>{
-    if(!pendingDup||view!=='week')return;
+    if(!pendingDup||view!=='week'||isDupWeekTransitioning)return;
+    isDupWeekTransitioning=true;
     let curStart=startWeek(cursor);
     let nextStart=addDays(curStart,deltaWeeks*7);
     let offsetInWeek=Math.max(0,Math.min(6,Math.round((parseDate(pendingDup.targetDate)-curStart)/(1000*60*60*24))));
     let nextDate=dateISO(addDays(nextStart,offsetInWeek));
-    cursor=nextStart;
-    selected=nextDate;
-    pendingDup.targetDate=nextDate;
-    let item=data.events.find(x=>x.id===pendingDup.id);
-    if(item){
-      item.date=nextDate;
-      item.endDate=nextDate;
-      item.start=minToTime(pendingDup.startM);
-      item.end=minToTime(pendingDup.endM);
-    }
     let prevScroll=scroller?scroller.scrollTop:0;
-    render();
-    let freshEl=document.querySelector(`.eventblock[data-event="${pendingDup.id}"]`);
-    let freshScroller=freshEl?(freshEl.closest('.weekview')||freshEl.closest('.dayview')):null;
-    if(freshScroller)freshScroller.scrollTop=prevScroll;
-    if(freshEl){
-      el=freshEl;
-      scroller=freshScroller;
-      if(scroller)scroller.classList.add('dragging-lock');
-      el.classList.add('duplicating-ev');
-      el.style.left='4px';
-      el.style.width='calc(100% - 8px)';
-      el.style.top=(pendingDup.startM-minHour*60)+'px';
-      let wt=el.querySelector('.week-ev-time');
-      if(wt)wt.textContent=`${minToTime(pendingDup.startM)}–${minToTime(pendingDup.endM)}`;
+    let calRoot=document.getElementById('calendar');
+    let oldTrack=calRoot?calRoot.querySelector('.calendar-track'):null;
+
+    const finishDupWeekSwap=()=>{
+      if(!pendingDup){isDupWeekTransitioning=false;return;}
+      cursor=nextStart;
+      selected=nextDate;
+      pendingDup.targetDate=nextDate;
+      let item=data.events.find(x=>x.id===pendingDup.id);
+      if(item){
+        item.date=nextDate;
+        item.endDate=nextDate;
+        item.start=minToTime(pendingDup.startM);
+        item.end=minToTime(pendingDup.endM);
+      }
+      document.getElementById('heading').innerHTML=`${esc(titleText())} <span class="kw-badge" title="Kalenderwoche">${esc(headerKwLabel())}</span>`;
+      let newHtml=weekView();
+      calRoot.innerHTML=`<div class="calendar-track" style="transform:translate3d(${deltaWeeks>0?'-100%':'100%'},0,0)">${newHtml}</div>`;
+      let freshEl=calRoot.querySelector(`.eventblock[data-event="${pendingDup.id}"]`);
+      let freshScroller=calRoot.querySelector('.weekview');
+      if(freshScroller){
+        freshScroller.scrollTop=prevScroll;
+        freshScroller.classList.add('dragging-lock');
+        scroller=freshScroller;
+      }
+      if(freshEl){
+        el=freshEl;
+        el.classList.add('duplicating-ev');
+        el.style.left='4px';
+        el.style.width='calc(100% - 8px)';
+        el.style.top=(pendingDup.startM-minHour*60)+'px';
+        let wt=el.querySelector('.week-ev-time');
+        if(wt)wt.textContent=`${minToTime(pendingDup.startM)}–${minToTime(pendingDup.endM)}`;
+        el.addEventListener('touchstart',onElTouchStart,{passive:false});
+        el.addEventListener('mousedown',onElMouseDown);
+      }
+      updatePills();
+      let nextTrack=calRoot.querySelector('.calendar-track');
+      if(nextTrack){
+        requestAnimationFrame(()=>{
+          nextTrack.style.transition='transform 190ms cubic-bezier(.2,.7,.2,1)';
+          nextTrack.style.transform='translate3d(0,0,0)';
+          nextTrack.addEventListener('transitionend',()=>{
+            nextTrack.style.transition='';
+            nextTrack.style.transform='';
+            isDupWeekTransitioning=false;
+          },{once:true});
+          setTimeout(()=>{
+            if(nextTrack){nextTrack.style.transition='';nextTrack.style.transform='';}
+            isDupWeekTransitioning=false;
+          },240);
+        });
+      }else{
+        isDupWeekTransitioning=false;
+      }
+    };
+
+    if(oldTrack&&calRoot){
+      let width=calRoot.clientWidth||360;
+      let swapped=false;
+      const onSlideOut=()=>{
+        if(swapped)return;
+        swapped=true;
+        finishDupWeekSwap();
+      };
+      oldTrack.style.transition='transform 170ms cubic-bezier(.2,.7,.2,1)';
+      oldTrack.style.transform=`translate3d(${deltaWeeks>0?-width:width}px,0,0)`;
+      oldTrack.addEventListener('transitionend',onSlideOut,{once:true});
+      setTimeout(onSlideOut,210);
+    }else{
+      finishDupWeekSwap();
     }
-    updatePills();
   };
 
   const applyPosFromClient=(clientX,clientY)=>{
