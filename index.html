@@ -1075,9 +1075,44 @@ function wireEvents(){
 
             // Deliberate long-press drag (~0.75s) in Day View & Week View
     if((view==='day'||view==='week')&&el.classList.contains('eventblock')){
-      let drag=null,autoScrollTimer=null,lastPt=null,lastStartTs=0;
+      let drag=null,autoScrollTimer=null,weekStepTimer=null,lastPt=null,lastStartTs=0;
       el.addEventListener('contextmenu',ev=>ev.preventDefault());
       const stopAutoScroll=()=>{if(autoScrollTimer){clearInterval(autoScrollTimer);autoScrollTimer=null}};
+      const stopWeekStep=()=>{if(weekStepTimer){clearTimeout(weekStepTimer);weekStepTimer=null}};
+      const shiftWeekWhileDragging=(deltaWeeks)=>{
+        if(!drag||!drag.active||view!=='week')return;
+        let curStart=startWeek(cursor);
+        let nextStart=addDays(curStart,deltaWeeks*7);
+        let offsetInWeek=Math.max(0,Math.min(6,Math.round((parseDate(drag.targetDate)-curStart)/(1000*60*60*24))));
+        let nextDate=dateISO(addDays(nextStart,offsetInWeek));
+        cursor=nextStart;
+        selected=nextDate;
+        drag.targetDate=nextDate;
+        let prevScroll=drag.scroller?drag.scroller.scrollTop:0;
+        // Re-render calendar shell without calling wireEvents on the dragged node so our listeners stay active
+        document.getElementById('heading').innerHTML=`${esc(titleText())} <span class="kw-badge" title="Kalenderwoche">${esc(headerKwLabel())}</span>`;
+        let calRoot=document.getElementById('calendar');
+        calRoot.innerHTML=`<div class="calendar-track">${weekView()}</div>`;
+        let freshWv=calRoot.querySelector('.weekview');
+        if(freshWv){
+          freshWv.classList.add('dragging-lock');
+          freshWv.scrollTop=prevScroll;
+          drag.scroller=freshWv;
+          drag.startScrollTop=freshWv.scrollTop;
+        }
+        let targetCol=calRoot.querySelector(`.weekview .daycolumn[data-date="${nextDate}"]`);
+        if(targetCol){
+          targetCol.appendChild(el);
+          drag.colEl=targetCol;
+        }
+        el.classList.add('dragging-ev');
+        el.style.left='4px';
+        el.style.width='calc(100% - 8px)';
+        if(drag.pill){
+          let dObj=parseDate(drag.targetDate);
+          drag.pill.textContent=`${fmt(dObj,{weekday:'short',day:'numeric',month:'short'})} · ${minToTime(drag.newStart)} – ${minToTime(drag.newEnd)}`;
+        }
+      };
       const activateDrag=()=>{
         if(!drag||drag.active)return;
         drag.active=true;
@@ -1117,6 +1152,30 @@ function wireEvents(){
             if(el.parentElement!==hit)hit.appendChild(el);
             let dObj=parseDate(drag.targetDate);
             label=`${fmt(dObj,{weekday:'short',day:'numeric',month:'short'})} · ${label}`;
+          }
+          // Edge-hover week switch
+          let wv=document.querySelector('.weekview');
+          if(wv){
+            let wr=wv.getBoundingClientRect();
+            let edgeW=32;
+            let timeColW=window.innerWidth<=650?34:56;
+            let stepDir=0;
+            if(pt.clientX>wr.right-edgeW)stepDir=1;
+            else if(pt.clientX<wr.left+timeColW+edgeW)stepDir=-1;
+            if(stepDir!==0){
+              if(!weekStepTimer){
+                weekStepTimer=setTimeout(()=>{
+                  weekStepTimer=null;
+                  if(drag&&drag.active&&lastPt){
+                    let lr=wv.getBoundingClientRect();
+                    if(lastPt.clientX>lr.right-edgeW)shiftWeekWhileDragging(1);
+                    else if(lastPt.clientX<lr.left+timeColW+edgeW)shiftWeekWhileDragging(-1);
+                  }
+                },500);
+              }
+            }else{
+              stopWeekStep();
+            }
           }
         }
         if(drag.pill)drag.pill.textContent=label;
@@ -1224,6 +1283,7 @@ function wireEvents(){
       };
       const endPress=()=>{
         stopAutoScroll();
+        stopWeekStep();
         detachWinListeners();
         lastPt=null;
         el.classList.remove('holding-ev');
