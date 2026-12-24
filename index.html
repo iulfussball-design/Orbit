@@ -1138,7 +1138,6 @@ function wireEvents(){
         if(!drag||drag.active)return;
         if(drag.holdTimer){clearTimeout(drag.holdTimer);drag.holdTimer=null}
         if(drag.cueTimer){clearTimeout(drag.cueTimer);drag.cueTimer=null}
-        if(drag.cueTimer){clearTimeout(drag.cueTimer);drag.cueTimer=null}
         el.classList.remove('holding-ev');
         drag.cancelledForScroll=true;
       };
@@ -1161,7 +1160,7 @@ function wireEvents(){
         let startScrollTop=scroller?scroller.scrollTop:0;
         lastPt={clientX,clientY};
         drag={eObj,startY:clientY,startX:clientX,startTop,origStart,dur,minHour,pill:null,newStart:origStart,newEnd:origEnd,targetDate:eObj.date,colEl,scroller,startScrollTop,movedPx:0,active:false,cancelledForScroll:false,holdTimer:null,cueTimer:null,startedAt:nowTs};
-        window.addEventListener('touchmove',onWinTouchMove,{passive:true});
+        window.addEventListener('touchmove',onWinTouchMove,{passive:false});
         window.addEventListener('touchend',onWinTouchEnd,{passive:true});
         window.addEventListener('touchcancel',onWinTouchEnd,{passive:true});
         drag.cueTimer=setTimeout(()=>{
