@@ -764,6 +764,7 @@ function activatePendingDupDrag(){
   el.classList.add('duplicating-ev');
   el.style.left='4px';
   el.style.width='calc(100% - 8px)';
+  el.style.top=(pendingDup.startM-minHour*60)+'px';
 
   removeDupOverlays();
   let cPill=document.createElement('button');
@@ -781,6 +782,7 @@ function activatePendingDupDrag(){
   let autoScrollTimer=null;
   let weekStepTimer=null;
   let lastPt=null;
+  let isDupWeekTransitioning=false;
 
   const stopTimers=()=>{
     if(autoScrollTimer){clearInterval(autoScrollTimer);autoScrollTimer=null}
@@ -802,7 +804,17 @@ function activatePendingDupDrag(){
   };
   updatePills();
 
-  let isDupWeekTransitioning=false;
+  const syncItemToDup=()=>{
+    if(!pendingDup)return;
+    let item=data.events.find(x=>x.id===pendingDup.id);
+    if(item){
+      item.date=pendingDup.targetDate;
+      item.endDate=pendingDup.targetDate;
+      item.start=minToTime(pendingDup.startM);
+      item.end=minToTime(pendingDup.endM);
+    }
+  };
+
   const shiftWeekBy=(deltaWeeks)=>{
     if(!pendingDup||view!=='week'||isDupWeekTransitioning)return;
     isDupWeekTransitioning=true;
@@ -819,16 +831,15 @@ function activatePendingDupDrag(){
       cursor=nextStart;
       selected=nextDate;
       pendingDup.targetDate=nextDate;
-      let item=data.events.find(x=>x.id===pendingDup.id);
-      if(item){
-        item.date=nextDate;
-        item.endDate=nextDate;
-        item.start=minToTime(pendingDup.startM);
-        item.end=minToTime(pendingDup.endM);
+      syncItemToDup();
+
+      let hEl=document.getElementById('heading');
+      if(hEl){
+        hEl.innerHTML=`${esc(titleText())} <span class="kw-badge" title="Kalenderwoche">${esc(headerKwLabel())}</span>`;
       }
-      document.getElementById('heading').innerHTML=`${esc(titleText())} <span class="kw-badge" title="Kalenderwoche">${esc(headerKwLabel())}</span>`;
+      if(!calRoot){isDupWeekTransitioning=false;return;}
       let newHtml=weekView();
-      calRoot.innerHTML=`<div class="calendar-track" style="transform:translate3d(${deltaWeeks>0?'-100%':'100%'},0,0)">${newHtml}</div>`;
+      calRoot.innerHTML=`<div class="calendar-track" style="transform:translate3d(${deltaWeeks>0?'100%':'-100%'},0,0)">${newHtml}</div>`;
       let freshEl=calRoot.querySelector(`.eventblock[data-event="${pendingDup.id}"]`);
       let freshScroller=calRoot.querySelector('.weekview');
       if(freshScroller){
@@ -851,17 +862,18 @@ function activatePendingDupDrag(){
       let nextTrack=calRoot.querySelector('.calendar-track');
       if(nextTrack){
         requestAnimationFrame(()=>{
-          nextTrack.style.transition='transform 190ms cubic-bezier(.2,.7,.2,1)';
+          void nextTrack.offsetWidth;
+          nextTrack.style.transition='transform 210ms cubic-bezier(.2,.7,.2,1)';
           nextTrack.style.transform='translate3d(0,0,0)';
-          nextTrack.addEventListener('transitionend',()=>{
-            nextTrack.style.transition='';
-            nextTrack.style.transform='';
-            isDupWeekTransitioning=false;
-          },{once:true});
-          setTimeout(()=>{
+          let doneIn=false;
+          const finishIn=()=>{
+            if(doneIn)return;
+            doneIn=true;
             if(nextTrack){nextTrack.style.transition='';nextTrack.style.transform='';}
             isDupWeekTransitioning=false;
-          },240);
+          };
+          nextTrack.addEventListener('transitionend',finishIn,{once:true});
+          setTimeout(finishIn,250);
         });
       }else{
         isDupWeekTransitioning=false;
@@ -876,10 +888,10 @@ function activatePendingDupDrag(){
         swapped=true;
         finishDupWeekSwap();
       };
-      oldTrack.style.transition='transform 170ms cubic-bezier(.2,.7,.2,1)';
+      oldTrack.style.transition='transform 180ms cubic-bezier(.2,.7,.2,1)';
       oldTrack.style.transform=`translate3d(${deltaWeeks>0?-width:width}px,0,0)`;
       oldTrack.addEventListener('transitionend',onSlideOut,{once:true});
-      setTimeout(onSlideOut,210);
+      setTimeout(onSlideOut,220);
     }else{
       finishDupWeekSwap();
     }
@@ -892,32 +904,33 @@ function activatePendingDupDrag(){
       tPill.textContent='Loslassen zum Abbrechen';
       return;
     }
-    let colEl=el.closest('.daycolumn')||el.closest('.day-canvas');
+    let colEl=el?el.closest('.daycolumn')||el.closest('.day-canvas'):null;
     if(view==='week'){
       let cols=[...document.querySelectorAll('.weekview .daycolumn')];
       let hit=cols.find(c=>{let r=c.getBoundingClientRect();return clientX>=r.left&&clientX<=r.right});
       if(hit&&hit.dataset.date){
         pendingDup.targetDate=hit.dataset.date;
-        if(el.parentElement!==hit)hit.appendChild(el);
+        if(el&&el.parentElement!==hit)hit.appendChild(el);
         colEl=hit;
       }
       let wv=document.querySelector('.weekview');
       if(wv){
         let wr=wv.getBoundingClientRect();
-        let edgeW=28;
+        let edgeW=32;
+        let timeColW=window.innerWidth<=650?34:56;
         let stepDir=0;
         if(clientX>wr.right-edgeW)stepDir=1;
-        else if(clientX<wr.left+56+edgeW)stepDir=-1;
+        else if(clientX<wr.left+timeColW+edgeW)stepDir=-1;
         if(stepDir!==0){
           if(!weekStepTimer){
             weekStepTimer=setTimeout(()=>{
               weekStepTimer=null;
-              if(lastPt){
+              if(lastPt&&pendingDup&&!pendingDup.cancelled){
                 let lr=wv.getBoundingClientRect();
                 if(lastPt.clientX>lr.right-edgeW)shiftWeekBy(1);
-                else if(lastPt.clientX<lr.left+56+edgeW)shiftWeekBy(-1);
+                else if(lastPt.clientX<lr.left+timeColW+edgeW)shiftWeekBy(-1);
               }
-            },520);
+            },500);
           }
         }else if(weekStepTimer){
           clearTimeout(weekStepTimer);
@@ -925,7 +938,7 @@ function activatePendingDupDrag(){
         }
       }
     }
-    if(colEl){
+    if(colEl&&el){
       let rect=colEl.getBoundingClientRect();
       let relY=clientY-rect.top;
       let rawStart=minHour*60+relY-pendingDup.dur/2;
@@ -934,13 +947,7 @@ function activatePendingDupDrag(){
       pendingDup.startM=snappedStart;
       pendingDup.endM=snappedStart+pendingDup.dur;
       el.style.top=(snappedStart-minHour*60)+'px';
-      let item=data.events.find(x=>x.id===pendingDup.id);
-      if(item){
-        item.date=pendingDup.targetDate;
-        item.endDate=pendingDup.targetDate;
-        item.start=minToTime(snappedStart);
-        item.end=minToTime(snappedStart+pendingDup.dur);
-      }
+      syncItemToDup();
       let wt=el.querySelector('.week-ev-time');
       if(wt)wt.textContent=`${minToTime(snappedStart)}–${minToTime(snappedStart+pendingDup.dur)}`;
       let sm=el.querySelector('small');
@@ -1031,7 +1038,7 @@ function activatePendingDupDrag(){
       el.removeEventListener('touchstart',onElTouchStart);
       el.removeEventListener('mousedown',onElMouseDown);
     }
-    if(scroller)scroller.classList.remove('dragging-lock');
+    document.querySelectorAll('.weekview.dragging-lock,.dayview.dragging-lock').forEach(sc=>sc.classList.remove('dragging-lock'));
   }
   window.addEventListener('touchmove',onTM,{passive:false});
   window.addEventListener('touchend',onTE,{passive:true});
@@ -1111,6 +1118,7 @@ function minToTime(m){m=Math.max(0,Math.min(23*60+45,Math.round(m)));return `${S
 let suppressClickUntil=0;
 function wireEvents(){
   document.querySelectorAll('[data-event]').forEach(el=>{
+    if(pendingDup&&el.dataset.event===pendingDup.id)return;
     el.addEventListener('click',ev=>{
       ev.stopPropagation();
       if(Date.now()<suppressClickUntil)return;
