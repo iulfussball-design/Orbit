@@ -320,6 +320,66 @@ main{padding-top:16px}
 
 .inline-form-error{animation:alertSlideIn .18s ease}
 .zoom-controls{gap:2px}
+
+/* === ORBIT Design Polish v4 === */
+:root {
+  --surface-elevated: color-mix(in srgb, var(--panel2) 72%, var(--panel));
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 38%, var(--line));
+}
+body.light {
+  --shadow: 0 14px 38px rgba(35, 39, 34, 0.08);
+}
+.calendar-shell {
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+}
+header {
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+}
+.iconbtn, .subbtn, .viewbtn, .primary, .danger {
+  transition: background-color .15s ease, border-color .15s ease, transform .12s ease, color .15s ease, box-shadow .15s ease;
+}
+.iconbtn:hover, .subbtn:hover {
+  border-color: var(--accent-border);
+  background: var(--surface-elevated);
+}
+.primary:hover {
+  filter: brightness(1.04);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.daycell {
+  transition: background-color .16s ease, box-shadow .16s ease;
+}
+.daycell.selected {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.event-chip, .eventblock, .all-day-pill {
+  transition: transform .13s ease, box-shadow .15s ease, background-color .15s ease;
+}
+.event-chip:hover, .all-day-pill:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .18);
+}
+.modal {
+  border-color: color-mix(in srgb, var(--line) 88%, var(--accent));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .42);
+}
+.form-section {
+  background: color-mix(in srgb, var(--panel2) 42%, var(--panel));
+  border-color: color-mix(in srgb, var(--line) 85%, transparent);
+}
+.menu-drawer {
+  backdrop-filter: blur(12px);
+}
+.menu-item-btn {
+  transition: transform .12s ease, border-color .15s ease, background-color .15s ease;
+}
+.menu-item-btn:hover {
+  transform: translateX(-2px);
+  background: var(--surface-elevated);
+}
+
 </style>
 </head>
 <body>
