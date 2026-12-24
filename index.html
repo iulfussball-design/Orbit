@@ -317,6 +317,9 @@ main{padding-top:16px}
 .zoom-val{border:0;background:transparent;color:var(--muted);font-size:11.5px;font-weight:700;min-width:40px;text-align:center;padding:2px 4px;border-radius:6px;font-variant-numeric:tabular-nums}
 .zoom-val:hover{color:var(--text);background:var(--panel2)}
 @media(max-width:650px){.zoom-controls{padding:1.5px 3px}.zoom-btn{width:24px;height:24px;font-size:14px}.zoom-val{font-size:10.5px;min-width:34px}}
+
+.inline-form-error{animation:alertSlideIn .18s ease}
+.zoom-controls{gap:2px}
 </style>
 </head>
 <body>
@@ -1827,7 +1830,7 @@ function quickTimeShift(e){
     ev.preventDefault();
     if(!e.allDay){
       let ns=swStart.getValue(),ne=swEnd.getValue();
-      if(timeMin(ne)<=timeMin(ns)){alert('Die Endzeit muss nach der Startzeit liegen.');return}
+      if(timeMin(ne)<=timeMin(ns)){showFormError(f,'Die Endzeit muss nach der Startzeit liegen.');return}
       pushUndo(`Zeit von „${e.title}“ geändert`);
       data.events=data.events.map(x=>x.id===e.id?{...x,start:ns,end:ne}:x);
       save();
@@ -1836,6 +1839,28 @@ function quickTimeShift(e){
     render();
   };
 }
+function showFormError(formEl, msg, anchorEl=null){
+  if(!formEl)return;
+  let old=formEl.querySelector('.inline-form-error');
+  if(old)old.remove();
+  let box=document.createElement('div');
+  box.className='inline-form-error';
+  box.setAttribute('role','alert');
+  box.style.cssText='margin-top:8px;padding:9px 12px;border-radius:10px;border:1px solid #c84b4b;background:color-mix(in srgb,#c84b4b 15%,var(--panel2));color:var(--text);font-size:12.5px;font-weight:600';
+  box.textContent=msg;
+  if(anchorEl&&anchorEl.parentNode){
+    anchorEl.parentNode.insertBefore(box,anchorEl.nextSibling);
+  }else{
+    formEl.appendChild(box);
+  }
+  box.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+function clearFormError(formEl){
+  if(!formEl)return;
+  let old=formEl.querySelector('.inline-form-error');
+  if(old)old.remove();
+}
+
 function modal(content){document.getElementById('modalRoot').innerHTML=`<div class="overlay" id="overlay"><div class="modal">${content}</div></div>`;document.getElementById('overlay').addEventListener('click',e=>{if(e.target.id==='overlay')closeModal()})}
 function closeModal(){document.getElementById('modalRoot').innerHTML=''}
 
@@ -2197,13 +2222,13 @@ if(e.id)document.getElementById('deleteEvent').onclick=()=>{let x=data.events.fi
 form.onsubmit=async ev=>{
   ev.preventDefault();
   let f=new FormData(form),allDay=f.has('allDay'),start=startWheel.getValue(),end=endWheel.getValue();
-  if(!allDay&&timeMin(end)<=timeMin(start)){alert('Die Endzeit muss nach der Startzeit liegen.');return}
+  if(!allDay&&timeMin(end)<=timeMin(start)){showFormError(form,'Die Endzeit muss nach der Startzeit liegen.',endWheelField);return}
   let dStart=f.get('date');
   let dEnd=allDay?(f.get('endDate')||dStart):dStart;
-  if(allDay&&dEnd<dStart){alert('Das Bis-Datum darf nicht vor dem Von-Datum liegen.');return}
+  if(allDay&&dEnd<dStart){showFormError(form,'Das Bis-Datum darf nicht vor dem Von-Datum liegen.',endDateField);return}
   let repeatFreq=f.get('repeatFreq')||'none';
   let repeatUntil=f.get('repeatUntil')||dEnd;
-  if(repeatFreq!=='none'&&repeatUntil<dStart){alert('Das Ende der Wiederholung darf nicht vor dem Startdatum liegen.');return}
+  if(repeatFreq!=='none'&&repeatUntil<dStart){showFormError(form,'Das Ende der Wiederholung darf nicht vor dem Startdatum liegen.',repeatUntilField);return}
   let selectedDays=[...form.querySelectorAll('#dayPillGrid .day-pill.active')].map(b=>Number(b.dataset.day));
   let remList=[...form.querySelectorAll('input[name="remPreset"]:checked')].map(x=>Number(x.value));
   let customVal=parseInt(document.getElementById('remCustomMin').value,10);
@@ -2874,7 +2899,7 @@ function openDefaultsModal(){
     ev.preventDefault();
     let dVal=parseInt(durInput.value,10);
     if(!Number.isFinite(dVal)||dVal<5||dVal>720){
-      alert('Bitte eine Standarddauer zwischen 5 und 720 Minuten eingeben.');
+      showFormError(document.getElementById('defaultsForm'),'Bitte eine Standarddauer zwischen 5 und 720 Minuten eingeben.',durInput);
       return;
     }
     let cVal=defColorVal.value||palette[0];
@@ -2945,7 +2970,7 @@ function openGridModal(){
     let ns=parseInt(sSel.value,10);
     let ne=parseInt(eSel.value,10);
     if(!Number.isFinite(ns)||!Number.isFinite(ne)||ne<=ns){
-      alert('Die Endzeit muss nach der Startzeit liegen.');
+      showFormError(document.getElementById('gridForm'),'Die Endzeit muss nach der Startzeit liegen.',eSel);
       return;
     }
     data.gridStartHour=ns;
@@ -3049,6 +3074,13 @@ document.addEventListener('keydown',ev=>{
   }
 });
 syncUndoBtn();
+document.addEventListener('keydown',ev=>{
+  if(ev.key==='Escape'){
+    let dr=document.getElementById('menuDrawer');
+    if(dr&&dr.classList.contains('open')){closeMenuDrawer();return;}
+    if(document.getElementById('overlay')){closeModal();return;}
+  }
+});
 const menuBtnEl=document.getElementById('menuBtn');
 if(menuBtnEl)menuBtnEl.onclick=openMenuModal;
 
