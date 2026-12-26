@@ -447,28 +447,27 @@ header {
 .subtask-row input[type="checkbox"]{width:auto;accent-color:var(--accent)}
 
 
-/* === Brand Module Dropdown Switcher === */
-.brand-wrap{position:relative;flex:none}
-.brand-btn{display:flex;flex-direction:column;align-items:flex-start;background:var(--panel);border:1px solid color-mix(in srgb,var(--line) 85%,transparent);border-radius:11px;padding:5px 10px;text-align:left;transition:background-color .15s ease,border-color .15s ease,box-shadow .15s ease;user-select:none;-webkit-user-select:none}
-.brand-btn:hover,.brand-btn[aria-expanded="true"]{background:var(--panel2);border-color:var(--accent);box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 16%,transparent)}
-.brand-title-line{font-family:var(--font-serif,Georgia,serif);font-weight:600;letter-spacing:.14em;font-size:16px;line-height:1.15;color:var(--text)}
-.brand-sub-row{display:inline-flex;align-items:center;gap:5px;font:10px system-ui;letter-spacing:.18em;color:var(--muted);margin-top:2px;font-weight:700}
-.brand-caret{font-size:10px;color:var(--accent);transition:transform .16s ease}
+/* === Brand Module Switcher (v10) === */
+.brand-wrap{position:relative;flex:none;touch-action:pan-y}
+.brand-btn{display:flex;flex-direction:column;align-items:flex-start;background:transparent;border:1px solid transparent;border-radius:10px;padding:4px 7px;text-align:left;transition:background-color .15s ease,border-color .15s ease,transform .12s ease;user-select:none;-webkit-user-select:none}
+.brand-btn:hover,.brand-btn:active{background:color-mix(in srgb,var(--panel2) 70%,transparent);border-color:color-mix(in srgb,var(--line) 80%,transparent)}
+.brand-btn.swiping-mod{transform:scale(0.97);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel2))}
+.brand-sub-row{display:inline-flex;align-items:center;gap:4px;font:10px system-ui;letter-spacing:.22em;color:var(--muted);margin-top:1px;font-weight:650}
+.brand-caret{font-size:9px;opacity:.8;transition:transform .16s ease}
 .brand-btn[aria-expanded="true"] .brand-caret{transform:rotate(180deg)}
-.brand-menu{position:absolute;top:calc(100% + 7px);left:0;min-width:214px;background:var(--panel);border:1px solid color-mix(in srgb,var(--line) 85%,var(--accent));border-radius:13px;padding:6px;box-shadow:var(--shadow);z-index:45;display:flex;flex-direction:column;gap:4px}
-.brand-menu-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:1px solid transparent;background:transparent;color:var(--text);border-radius:9px;padding:9px 11px;font-size:13px;font-weight:600;text-align:left;transition:background-color .14s ease,border-color .14s ease}
+.brand-menu{position:absolute;top:calc(100% + 6px);left:0;min-width:196px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:5px;box-shadow:var(--shadow);z-index:45;display:flex;flex-direction:column;gap:3px}
+.brand-menu-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:1px solid transparent;background:transparent;color:var(--text);border-radius:8px;padding:8px 10px;font-size:12.5px;font-weight:600;text-align:left}
 .brand-menu-item:hover,.brand-menu-item:active{background:var(--panel2);border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .brand-menu-item.active{background:color-mix(in srgb,var(--accent) 18%,var(--panel2));border-color:var(--accent);color:var(--text);font-weight:750}
+.brand-menu-hint{font-size:10px;color:var(--muted);padding:4px 10px 2px;letter-spacing:.04em}
 @media(max-width:650px){
-  .brand-btn{padding:4px 8px;border-radius:9px}
-  .brand-title-line{font-size:13px;letter-spacing:.1em}
-  .brand-sub-row{font-size:8.5px;letter-spacing:.13em;gap:3px;margin-top:1px}
-  .brand-menu{min-width:184px}
-  .brand-menu-item{padding:8px 10px;font-size:12px}
+  .brand-btn{padding:2px 5px;border-radius:8px}
+  .brand-sub-row{font-size:8px;letter-spacing:.14em;gap:2px}
+  .brand-menu{min-width:168px}
 }
 @media(max-width:380px){
-  .brand-title-line{font-size:12px;letter-spacing:.08em}
-  .brand-sub-row{font-size:8px;letter-spacing:.1em}
+  .brand-sub-row span.brand-mod-label{display:none}
+  .brand-sub-row .brand-caret{display:inline}
 }
 
 </style>
@@ -477,13 +476,14 @@ header {
 <div class="app">
 <header>
   <div class="brand-wrap" id="brandSwitcherWrap">
-    <button type="button" class="brand-btn" id="brandSwitcherBtn" aria-haspopup="menu" aria-expanded="false" aria-label="ORBIT Modul auswählen">
-      <span class="brand-title-line">ORBIT</span>
+    <button type="button" class="brand-btn" id="brandSwitcherBtn" aria-haspopup="menu" aria-expanded="false" aria-label="ORBIT Modul wechseln (tippen, halten oder wischen)" title="Tippen zum Auswählen · Wischen zum Wechseln">
+      <span class="brand">ORBIT</span>
       <span class="brand-sub-row"><span class="brand-mod-label" id="brandModLabel">CALENDAR</span><span class="brand-caret" aria-hidden="true">▾</span></span>
     </button>
     <div class="brand-menu hidden" id="brandSwitcherMenu" role="menu">
-      <button type="button" class="brand-menu-item active" data-brand-mod="calendar" role="menuitem"><span>ORBIT Calendar</span><span class="menu-badge">Aktiv</span></button>
-      <button type="button" class="brand-menu-item" data-brand-mod="tasks" role="menuitem"><span>ORBIT Tasks</span><span class="menu-badge" id="brandTasksCnt">0</span></button>
+      <div class="brand-menu-hint">Wischen oder wählen</div>
+      <button type="button" class="brand-menu-item active" data-brand-mod="calendar" role="menuitem"><span>ORBIT CALENDAR</span><span class="menu-badge">Aktiv</span></button>
+      <button type="button" class="brand-menu-item" data-brand-mod="tasks" role="menuitem"><span>ORBIT TASKS</span><span class="menu-badge" id="brandTasksCnt">0</span></button>
     </div>
   </div>
   <div class="header-actions">
@@ -792,20 +792,17 @@ function applySnapshot(snap){
   if(snap.cursorISO){cursor=parseDate(snap.cursorISO)}
   if(snap.view){view=snap.view}
   save();
-}
   document.addEventListener('click',ev=>{
   let btn=ev.target.closest('button');
   if(btn&&!btn.closest('.time-wheel-col'))setTimeout(()=>btn.blur(),0);
 },true);
 
-let lastCalendarView='month';
 function isTasksActive(){return view==='tasks';}
 function setActiveModule(mod){
   if(mod==='tasks'){
-    if(view!=='tasks')lastCalendarView=view;
     view='tasks';
   }else{
-    if(view==='tasks')view=lastCalendarView||'month';
+    if(view==='tasks')view='month';
   }
   render();
 }
@@ -817,16 +814,16 @@ function syncBrandSwitcher(){
   let tCnt=document.getElementById('brandTasksCnt');
   if(tCnt)tCnt.textContent=String(openTasks);
   let activeTasks=isTasksActive();
-  if(lbl)lbl.textContent=activeTasks?'TASKS':'CALENDAR';
-  if(btn)btn.setAttribute('aria-label',activeTasks?'ORBIT Tasks – Modul wechseln':'ORBIT Calendar – Modul wechseln');
+  if(lbl)lbl.textContent=activeTasks?'ORBIT TASKS':'ORBIT CALENDAR';
+  if(btn)btn.title=activeTasks?'Aktives Modul: Tasks · Tippen oder wischen für Calendar':'Aktives Modul: Calendar · Tippen oder wischen für Tasks';
   if(menu){
     menu.querySelectorAll('[data-brand-mod]').forEach(item=>{
       let isCur=item.dataset.brandMod===(activeTasks?'tasks':'calendar');
       item.classList.toggle('active',isCur);
       let badge=item.querySelector('.menu-badge');
       if(badge){
-        if(item.dataset.brandMod==='calendar')badge.textContent=isCur?'Aktiv':'Öffnen';
-        else badge.textContent=isCur?`Aktiv · ${openTasks}`:`${openTasks} offen`;
+        if(item.dataset.brandMod==='calendar')badge.textContent=!activeTasks?'Aktiv':'Kalender';
+        else badge.textContent=String(openTasks);
       }
     });
   }
@@ -850,8 +847,53 @@ function toggleBrandMenu(){
   let btn=document.getElementById('brandSwitcherBtn');
   let menu=document.getElementById('brandSwitcherMenu');
   if(!btn||!menu)return;
+  let pressTimer=null,longPressed=false,touchStart=null,swiped=false;
+  const clearPress=()=>{if(pressTimer){clearTimeout(pressTimer);pressTimer=null}};
+  btn.addEventListener('touchstart',ev=>{
+    if(ev.touches.length!==1)return;
+    longPressed=false;
+    swiped=false;
+    touchStart={x:ev.touches[0].clientX,y:ev.touches[0].clientY};
+    pressTimer=setTimeout(()=>{
+      pressTimer=null;
+      if(!swiped){
+        longPressed=true;
+        if(navigator.vibrate)try{navigator.vibrate(20)}catch{}
+        toggleBrandMenu();
+      }
+    },380);
+  },{passive:true});
+  btn.addEventListener('touchmove',ev=>{
+    if(!touchStart||ev.touches.length!==1)return;
+    let dx=ev.touches[0].clientX-touchStart.x;
+    let dy=ev.touches[0].clientY-touchStart.y;
+    if(Math.abs(dx)>18&&Math.abs(dx)>Math.abs(dy)*1.2){
+      clearPress();
+      if(!swiped){
+        swiped=true;
+        closeBrandMenu();
+        btn.classList.add('swiping-mod');
+        setTimeout(()=>btn.classList.remove('swiping-mod'),180);
+        let nextMod=isTasksActive()?'calendar':'tasks';
+        setActiveModule(nextMod);
+        showNotice(nextMod==='tasks'?'Modul: ORBIT Tasks':'Modul: ORBIT Calendar');
+      }
+    }else if(Math.abs(dy)>12){
+      clearPress();
+    }
+  },{passive:true});
+  const endTouch=()=>{
+    clearPress();
+    if(longPressed||swiped){
+      suppressClickUntil=Date.now()+350;
+    }
+    touchStart=null;
+  };
+  btn.addEventListener('touchend',endTouch,{passive:true});
+  btn.addEventListener('touchcancel',endTouch,{passive:true});
   btn.addEventListener('click',ev=>{
     ev.stopPropagation();
+    if(Date.now()<suppressClickUntil)return;
     toggleBrandMenu();
   });
   menu.querySelectorAll('[data-brand-mod]').forEach(item=>{
@@ -865,9 +907,6 @@ function toggleBrandMenu(){
   document.addEventListener('click',ev=>{
     let wrap=document.getElementById('brandSwitcherWrap');
     if(wrap&&!wrap.contains(ev.target))closeBrandMenu();
-  });
-  document.addEventListener('keydown',ev=>{
-    if(ev.key==='Escape')closeBrandMenu();
   });
 })();
 
