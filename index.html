@@ -792,10 +792,8 @@ function applySnapshot(snap){
   if(snap.cursorISO){cursor=parseDate(snap.cursorISO)}
   if(snap.view){view=snap.view}
   save();
-  render();
 }
-
-document.addEventListener('click',ev=>{
+  document.addEventListener('click',ev=>{
   let btn=ev.target.closest('button');
   if(btn&&!btn.closest('.time-wheel-col'))setTimeout(()=>btn.blur(),0);
 },true);
