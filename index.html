@@ -3712,10 +3712,6 @@ function openMenuModal(){
       <button type="button" class="iconbtn" id="closeDrawerBtn" aria-label="Menü schließen" style="width:32px;height:32px;font-size:16px">✕</button>
     </div>
     <div class="menu-list" style="margin-top:0">
-      <button type="button" class="menu-item-btn" id="menuTasks">
-        <span class="menu-item-left"><span>☑</span><span><strong>Aufgaben</strong><span class="menu-item-sub" style="display:block">Eigener Aufgabenbereich</span></span></span>
-        <span class="menu-badge">${(data.tasks||[]).filter(t=>!t.done).length}</span>
-      </button>
       <button type="button" class="menu-item-btn" id="menuTrash">
         <span class="menu-item-left"><span>🗑</span><span><strong>Papierkorb</strong><span class="menu-item-sub" style="display:block">Gelöschte Termine</span></span></span>
         <span class="menu-badge">${trCount}</span>
@@ -3740,7 +3736,6 @@ function openMenuModal(){
   document.getElementById('closeDrawerBtn').onclick=closeMenuDrawer;
   document.getElementById('menuDefaults').onclick=()=>{closeMenuDrawer();openDefaultsModal()};
   document.getElementById('menuGrid').onclick=()=>{closeMenuDrawer();openGridModal()};
-  document.getElementById('menuTasks').onclick=()=>{closeMenuDrawer();view='tasks';render()};
   document.getElementById('menuTrash').onclick=()=>{closeMenuDrawer();openTrashModal()};
   document.getElementById('menuBackup').onclick=()=>{closeMenuDrawer();openBackupModal()};
   document.getElementById('menuNotify').onclick=()=>{closeMenuDrawer();openNotificationsModal()};
