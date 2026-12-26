@@ -792,7 +792,6 @@ function applySnapshot(snap){
   if(snap.cursorISO){cursor=parseDate(snap.cursorISO)}
   if(snap.view){view=snap.view}
   save();
-}
   document.addEventListener('click',ev=>{
   let btn=ev.target.closest('button');
   if(btn&&!btn.closest('.time-wheel-col'))setTimeout(()=>btn.blur(),0);
@@ -815,7 +814,7 @@ function syncBrandSwitcher(){
   let tCnt=document.getElementById('brandTasksCnt');
   if(tCnt)tCnt.textContent=String(openTasks);
   let activeTasks=isTasksActive();
-  if(lbl)lbl.textContent=activeTasks?'TASKS':'CALENDAR';
+  if(lbl)lbl.textContent=activeTasks?'ORBIT TASKS':'ORBIT CALENDAR';
   if(btn)btn.title=activeTasks?'Aktives Modul: Tasks · Tippen oder wischen für Calendar':'Aktives Modul: Calendar · Tippen oder wischen für Tasks';
   if(menu){
     menu.querySelectorAll('[data-brand-mod]').forEach(item=>{
