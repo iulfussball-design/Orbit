@@ -1008,21 +1008,21 @@ function activatePendingDupDrag(){
       let wv=document.querySelector('.weekview');
       if(wv){
         let wr=wv.getBoundingClientRect();
-        let edgeW=32;
+        let overEdge=10;
         let timeColW=window.innerWidth<=650?34:56;
         let stepDir=0;
-        if(clientX>wr.right-edgeW)stepDir=1;
-        else if(clientX<wr.left+timeColW+edgeW)stepDir=-1;
+        if(clientX>wr.right+overEdge)stepDir=1;
+        else if(clientX<wr.left+timeColW-overEdge)stepDir=-1;
         if(stepDir!==0){
           if(!weekStepTimer){
             weekStepTimer=setTimeout(()=>{
               weekStepTimer=null;
               if(lastPt&&pendingDup&&!pendingDup.cancelled){
                 let lr=wv.getBoundingClientRect();
-                if(lastPt.clientX>lr.right-edgeW)shiftWeekBy(1);
-                else if(lastPt.clientX<lr.left+timeColW+edgeW)shiftWeekBy(-1);
+                if(lastPt.clientX>lr.right+overEdge)shiftWeekBy(1);
+                else if(lastPt.clientX<lr.left+timeColW-overEdge)shiftWeekBy(-1);
               }
-            },500);
+            },700);
           }
         }else if(weekStepTimer){
           clearTimeout(weekStepTimer);
@@ -1484,21 +1484,21 @@ function wireEvents(){
           let wv=document.querySelector('.weekview');
           if(wv){
             let wr=wv.getBoundingClientRect();
-            let edgeW=32;
+            let overEdge=10;
             let timeColW=window.innerWidth<=650?34:56;
             let stepDir=0;
-            if(pt.clientX>wr.right-edgeW)stepDir=1;
-            else if(pt.clientX<wr.left+timeColW+edgeW)stepDir=-1;
+            if(pt.clientX>wr.right+overEdge)stepDir=1;
+            else if(pt.clientX<wr.left+timeColW-overEdge)stepDir=-1;
             if(stepDir!==0){
               if(!weekStepTimer){
                 weekStepTimer=setTimeout(()=>{
                   weekStepTimer=null;
                   if(drag&&drag.active&&lastPt){
                     let lr=wv.getBoundingClientRect();
-                    if(lastPt.clientX>lr.right-edgeW)shiftWeekWhileDragging(1);
-                    else if(lastPt.clientX<lr.left+timeColW+edgeW)shiftWeekWhileDragging(-1);
+                    if(lastPt.clientX>lr.right+overEdge)shiftWeekWhileDragging(1);
+                    else if(lastPt.clientX<lr.left+timeColW-overEdge)shiftWeekWhileDragging(-1);
                   }
-                },500);
+                },700);
               }
             }else{
               stopWeekStep();
