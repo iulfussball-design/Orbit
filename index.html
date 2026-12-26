@@ -3491,9 +3491,9 @@ document.addEventListener('visibilitychange',()=>{
 
   window.testNewYear2027 = function(){ playNewYearCelebration(true); };
   if(document.readyState === 'loading'){
-    document.addEventListener('DOMContentLoaded', ()=>playNewYearCelebration(false));
+    document.addEventListener('DOMContentLoaded', ()=>playNewYearCelebration(true));
   } else {
-    playNewYearCelebration(false);
+    playNewYearCelebration(true);
   }
 })();
 </script>
