@@ -471,37 +471,53 @@ header {
 }
 
 
-/* === Header-Formatierung & Ausrichtung (v11) === */
+
+/* === Header-Formatierung & Mobile-Fix (v12) === */
 header{
   display:flex;
   align-items:center;
   justify-content:space-between;
-  gap:12px;
-  min-height:66px;
-  padding:8px 2px;
+  gap:10px;
+  min-height:62px;
+  padding:8px 0;
   border-bottom:1px solid color-mix(in srgb,var(--line) 85%,transparent);
 }
 .brand-wrap{
+  position:relative;
   display:flex;
   align-items:center;
   flex:0 0 auto;
+  min-width:0;
 }
 .brand-btn{
-  padding:6px 10px 6px 8px;
-  gap:2px;
+  padding:5px 8px 5px 4px;
+  gap:1px;
+  flex-shrink:0;
 }
 .brand{
   line-height:1.05;
+  white-space:nowrap;
 }
 .brand-sub-row{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  font:10px var(--font-sans,system-ui);
+  letter-spacing:.18em;
+  color:var(--muted);
+  margin-top:2px;
+  font-weight:650;
+  white-space:nowrap;
   line-height:1.1;
 }
 .header-actions{
   display:flex;
   align-items:center;
   justify-content:flex-end;
-  gap:8px;
+  gap:6px;
   flex-wrap:nowrap;
+  flex:0 0 auto;
+  min-width:0;
 }
 .header-actions .controls{
   display:flex;
@@ -512,11 +528,13 @@ header{
 .header-actions .iconbtn{
   width:34px;
   height:34px;
+  padding:0;
   display:inline-flex;
   align-items:center;
   justify-content:center;
   font-size:16px;
   line-height:1;
+  flex:0 0 auto;
 }
 .header-actions .subbtn{
   height:34px;
@@ -527,6 +545,8 @@ header{
   font-size:12.5px;
   font-weight:600;
   line-height:1;
+  white-space:nowrap;
+  flex:0 0 auto;
 }
 .header-actions .seg{
   height:34px;
@@ -534,6 +554,7 @@ header{
   display:inline-flex;
   align-items:center;
   gap:1px;
+  flex:0 0 auto;
 }
 .header-actions .viewbtn{
   height:28px;
@@ -544,44 +565,75 @@ header{
   font-size:12px;
   font-weight:600;
   line-height:1;
+  white-space:nowrap;
 }
 @media(max-width:650px){
   header{
-    min-height:56px;
-    padding:6px 0;
-    gap:6px;
+    flex-wrap:wrap;
+    row-gap:8px;
+    column-gap:8px;
+    height:auto;
+    min-height:0;
+    padding:8px 0 10px;
+  }
+  .brand-wrap{
+    order:1;
+    margin-right:auto;
   }
   .brand-btn{
-    padding:4px 6px 4px 4px;
+    padding:2px 4px 2px 0;
+  }
+  .brand{
+    font-size:18px;
+    letter-spacing:.16em;
+  }
+  .brand-sub-row{
+    font-size:9px;
+    letter-spacing:.16em;
+    gap:3px;
+    margin-top:2px;
   }
   .header-actions{
-    gap:4px;
+    display:contents;
+  }
+  #undoBtn, #redoBtn, #searchBtn, #menuBtn{
+    order:2;
+    width:32px;
+    height:32px;
+    font-size:15px;
+    border-radius:9px;
+    flex:0 0 auto;
   }
   .header-actions .controls{
-    gap:4px;
-  }
-  .header-actions .iconbtn{
-    width:28px;
-    height:28px;
-    font-size:13.5px;
-    border-radius:8px;
+    order:3;
+    width:100%;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
   }
   .header-actions .subbtn{
-    height:28px;
-    padding:0 7px;
-    font-size:11px;
-    border-radius:8px;
+    height:32px;
+    padding:0 14px;
+    font-size:12.5px;
+    border-radius:9px;
+    flex:0 0 auto;
   }
   .header-actions .seg{
-    height:28px;
+    height:32px;
     padding:2px;
-    border-radius:8px;
+    border-radius:9px;
+    flex:1 1 auto;
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:2px;
   }
   .header-actions .viewbtn{
-    height:22px;
-    padding:0 6px;
-    font-size:10.5px;
-    border-radius:6px;
+    height:26px;
+    padding:0 8px;
+    font-size:12px;
+    border-radius:7px;
+    width:100%;
   }
 }
 
@@ -932,7 +984,7 @@ function syncBrandSwitcher(){
   let tCnt=document.getElementById('brandTasksCnt');
   if(tCnt)tCnt.textContent=String(openTasks);
   let activeTasks=isTasksActive();
-  if(lbl)lbl.textContent=activeTasks?'ORBIT TASKS':'ORBIT CALENDAR';
+  if(lbl)lbl.textContent=activeTasks?'TASKS':'CALENDAR';
   if(btn)btn.title=activeTasks?'Aktives Modul: Tasks · Tippen oder wischen für Calendar':'Aktives Modul: Calendar · Tippen oder wischen für Tasks';
   if(menu){
     menu.querySelectorAll('[data-brand-mod]').forEach(item=>{
