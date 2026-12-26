@@ -2,7 +2,7 @@
  * All scheduled reminders are delivered by Cloudflare Web Push.
  * Do not use setTimeout here: a service worker may be suspended at any time.
  */
-const SW_VERSION = 'orbit-calendar-v1.3.1';
+const SW_VERSION = 'orbit-calendar-v1.3.2';
 const WORKER_URL = 'https://aged-flower-e1d3.iulfussball.workers.dev';
 const VAPID_PUBLIC_KEY = 'BDcLErH_zwdvPuPwxxhcDQNNNlKeklB0rd5lxCU42WEmzWkEeD568vGpke5pyq5aVopNvicaW1zikmzCJJIFLdg';
 
