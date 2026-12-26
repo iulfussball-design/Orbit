@@ -482,8 +482,8 @@ header {
     </button>
     <div class="brand-menu hidden" id="brandSwitcherMenu" role="menu">
       <div class="brand-menu-hint">Wischen oder wählen</div>
-      <button type="button" class="brand-menu-item active" data-brand-mod="calendar" role="menuitem"><span>Calendar</span><span class="menu-badge">Aktiv</span></button>
-      <button type="button" class="brand-menu-item" data-brand-mod="tasks" role="menuitem"><span>Tasks</span><span class="menu-badge" id="brandTasksCnt">0</span></button>
+      <button type="button" class="brand-menu-item active" data-brand-mod="calendar" role="menuitem"><span>ORBIT CALENDAR</span><span class="menu-badge">Aktiv</span></button>
+      <button type="button" class="brand-menu-item" data-brand-mod="tasks" role="menuitem"><span>ORBIT TASKS</span><span class="menu-badge" id="brandTasksCnt">0</span></button>
     </div>
   </div>
   <div class="header-actions">
@@ -814,7 +814,7 @@ function syncBrandSwitcher(){
   let tCnt=document.getElementById('brandTasksCnt');
   if(tCnt)tCnt.textContent=String(openTasks);
   let activeTasks=isTasksActive();
-  if(lbl)lbl.textContent=activeTasks?'TASKS':'CALENDAR';
+  if(lbl)lbl.textContent=activeTasks?'ORBIT TASKS':'ORBIT CALENDAR';
   if(btn)btn.title=activeTasks?'Aktives Modul: Tasks · Tippen oder wischen für Calendar':'Aktives Modul: Calendar · Tippen oder wischen für Tasks';
   if(menu){
     menu.querySelectorAll('[data-brand-mod]').forEach(item=>{
@@ -1391,7 +1391,7 @@ function render(){
   let zc=document.getElementById('zoomControls');
   if(zc&&view==='tasks')zc.classList.add('hidden');
   let headHtml=view==='tasks'
-    ? `ORBIT TASKS <span class="kw-badge" title="Offene Aufgaben">${(data.tasks||[]).filter(t=>!t.done).length} offen</span>`
+    ? `Aufgaben <span class="kw-badge" title="Offene Aufgaben">${(data.tasks||[]).filter(t=>!t.done).length} offen</span>`
     : `${esc(titleText())} <span class="kw-badge" title="Kalenderwoche">${esc(headerKwLabel())}</span>`;
   document.getElementById('heading').innerHTML=headHtml;
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
