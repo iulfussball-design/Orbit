@@ -495,7 +495,6 @@ header {
         <button class="viewbtn active" data-view="month">Monat</button>
         <button class="viewbtn" data-view="week">Woche</button>
         <button class="viewbtn" data-view="day">Tag</button>
-        <button class="viewbtn" data-view="tasks">Aufgaben</button>
       </div>
     </div>
     <button class="iconbtn" id="menuBtn" aria-label="Menü" title="Menü">☰</button>
@@ -1392,7 +1391,7 @@ function render(){
   let zc=document.getElementById('zoomControls');
   if(zc&&view==='tasks')zc.classList.add('hidden');
   let headHtml=view==='tasks'
-    ? `Aufgaben <span class="kw-badge" title="Offene Aufgaben">${(data.tasks||[]).filter(t=>!t.done).length} offen</span>`
+    ? `ORBIT TASKS <span class="kw-badge" title="Offene Aufgaben">${(data.tasks||[]).filter(t=>!t.done).length} offen</span>`
     : `${esc(titleText())} <span class="kw-badge" title="Kalenderwoche">${esc(headerKwLabel())}</span>`;
   document.getElementById('heading').innerHTML=headHtml;
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
