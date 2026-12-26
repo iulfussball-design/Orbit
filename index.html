@@ -411,6 +411,41 @@ header {
   to{opacity:1;transform:translateY(0)}
 }
 
+
+/* === Aufgaben-Bereich (v9) === */
+.tasks-shell{padding:16px;display:flex;flex-direction:column;gap:14px}
+.task-quick-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:color-mix(in srgb,var(--panel2) 55%,var(--panel));border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.task-quick-input{flex:1;min-width:180px;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:10px;padding:9px 12px;font-size:14px}
+.task-quick-select,.task-quick-date{border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:10px;padding:8px 10px;font-size:12.5px}
+.task-filters{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.task-filter-pill{border:1px solid var(--line);background:var(--panel2);color:var(--muted);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:650;display:inline-flex;align-items:center;gap:6px}
+.task-filter-pill.active{background:var(--accent);color:#242722;border-color:var(--accent);font-weight:750}
+.task-filter-cnt{font-size:10.5px;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--text) 12%,transparent)}
+.task-group{display:flex;flex-direction:column;gap:8px}
+.task-group-head{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:750;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);padding:2px 2px}
+.task-group-head.overdue{color:#e58b84}
+.task-card{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);border-left:4px solid var(--task-color,var(--accent));background:var(--panel2);border-radius:12px;padding:10px 12px;transition:opacity .15s ease,border-color .15s ease}
+.task-card:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.task-card.done{opacity:.62}
+.task-card.done .task-title{text-decoration:line-through;color:var(--muted)}
+.task-check{width:20px;height:20px;margin-top:1px;accent-color:var(--accent);cursor:pointer;flex:none}
+.task-main{flex:1;min-width:0;cursor:pointer}
+.task-top-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.task-title{font-size:14px;font-weight:650;color:var(--text);overflow-wrap:anywhere}
+.task-prio{font-size:10px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--muted)}
+.task-prio.high{color:#f0b65a;border-color:color-mix(in srgb,#f0b65a 45%,var(--line))}
+.task-prio.urgent{color:#e57368;border-color:color-mix(in srgb,#e57368 55%,var(--line))}
+.task-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;font-size:11.5px;color:var(--muted)}
+.task-due.overdue{color:#e58b84;font-weight:700}
+.task-due.today{color:var(--accent);font-weight:700}
+.task-actions{display:flex;align-items:center;gap:5px;flex:none}
+.task-mini-btn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:8px;padding:4px 8px;font-size:11px;font-weight:650}
+.task-mini-btn:hover{border-color:var(--accent)}
+.subtask-list{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.subtask-row{display:flex;align-items:center;gap:8px}
+.subtask-row input[type="text"]{flex:1;padding:7px 9px;font-size:13px}
+.subtask-row input[type="checkbox"]{width:auto;accent-color:var(--accent)}
+
 </style>
 </head>
 <body>
@@ -426,6 +461,7 @@ header {
         <button class="viewbtn active" data-view="month">Monat</button>
         <button class="viewbtn" data-view="week">Woche</button>
         <button class="viewbtn" data-view="day">Tag</button>
+        <button class="viewbtn" data-view="tasks">Aufgaben</button>
       </div>
     </div>
     <button class="iconbtn" id="menuBtn" aria-label="Menü" title="Menü">☰</button>
@@ -456,7 +492,7 @@ header {
 'use strict';
 const KEY='orbit_calendar_v1';
 const palette=['#2f6f5e','#3b6e9c','#5b5ea6','#7a5696','#9e476a','#b55249','#b87333','#9c8538','#4b7c44','#3d7a8a','#6c757d','#495057','#2b5876','#8c583a'];
-const defaults={events:[],trash:[],theme:'dark',selected:dateISO(new Date()),defaultDuration:60,defaultColor:palette[0],gridStartHour:6,gridEndHour:23,gridZoom:1};
+const defaults={events:[],tasks:[],trash:[],theme:'dark',selected:dateISO(new Date()),defaultDuration:60,defaultColor:palette[0],gridStartHour:6,gridEndHour:23,gridZoom:1};
 let data=load(),view='month',cursor=new Date(),selected=dateISO(new Date());
 data.selected=selected;
 function dateISO(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
@@ -707,6 +743,7 @@ function captureSnapshot(label='Änderung'){
   return {
     label,
     events:JSON.parse(JSON.stringify(data.events||[])),
+    tasks:JSON.parse(JSON.stringify(data.tasks||[])),
     trash:JSON.parse(JSON.stringify(data.trash||[])),
     selected,
     cursorISO:dateISO(cursor),
@@ -716,6 +753,7 @@ function captureSnapshot(label='Änderung'){
 function applySnapshot(snap){
   if(!snap)return;
   data.events=snap.events;
+  data.tasks=Array.isArray(snap.tasks)?snap.tasks:(data.tasks||[]);
   data.trash=snap.trash;
   if(snap.selected){selected=snap.selected;data.selected=selected}
   if(snap.cursorISO){cursor=parseDate(snap.cursorISO)}
@@ -1203,8 +1241,19 @@ function render(){
   syncTodayBtnState();
   applyGridZoomCSS();
   document.body.classList.toggle('light',data.theme==='light');
-  document.getElementById('heading').innerHTML=`${esc(titleText())} <span class="kw-badge" title="Kalenderwoche">${esc(headerKwLabel())}</span>`;
+  let zc=document.getElementById('zoomControls');
+  if(zc&&view==='tasks')zc.classList.add('hidden');
+  let headHtml=view==='tasks'
+    ? `Aufgaben <span class="kw-badge" title="Offene Aufgaben">${(data.tasks||[]).filter(t=>!t.done).length} offen</span>`
+    : `${esc(titleText())} <span class="kw-badge" title="Kalenderwoche">${esc(headerKwLabel())}</span>`;
+  document.getElementById('heading').innerHTML=headHtml;
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+  if(view==='tasks'){
+    root.innerHTML=`<div class="calendar-track">${tasksView()}</div>`;
+    wireTasksView();
+    syncUndoBtn();
+    return;
+  }
   root.innerHTML=`<div class="calendar-track">${view==='month'?monthView():view==='week'?weekView():dayView()}</div>`;
   wireEvents();
   syncUndoBtn();
@@ -2697,6 +2746,391 @@ function ensureTrash(){
   if(!Array.isArray(data.trash))data.trash=[];
 }
 
+
+let taskFilter='all';
+let showCompletedTasks=false;
+
+function ensureTasks(){
+  if(!Array.isArray(data.tasks))data.tasks=[];
+}
+
+function prioLabel(p){
+  if(p==='urgent')return'Dringend';
+  if(p==='high')return'Wichtig';
+  return'Normal';
+}
+
+function taskDueStatus(t){
+  if(!t||!t.dueDate)return'none';
+  let todayStr=dateISO(new Date());
+  if(t.dueDate<todayStr)return'overdue';
+  if(t.dueDate===todayStr)return'today';
+  return'upcoming';
+}
+
+function addTaskItem(title, dueDate='', priority='normal', color=null, note='', subtasks=[]){
+  ensureTasks();
+  let cleanTitle=(title||'').trim();
+  if(!cleanTitle)return null;
+  let item={
+    id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+    title:cleanTitle,
+    done:false,
+    dueDate:dueDate||'',
+    priority:['normal','high','urgent'].includes(priority)?priority:'normal',
+    color:color||getDefaultColorHex(),
+    note:(note||'').trim(),
+    subtasks:Array.isArray(subtasks)?subtasks.filter(s=>s&&s.title&&s.title.trim()).map((s,i)=>({id:s.id||('st_'+i+'_'+Date.now().toString(36)),title:s.title.trim(),done:!!s.done})):[],
+    createdAt:Date.now()
+  };
+  pushUndo(`Aufgabe „${item.title}“ erstellt`);
+  data.tasks.unshift(item);
+  save();
+  return item;
+}
+
+function toggleTaskDone(id){
+  ensureTasks();
+  let t=data.tasks.find(x=>x.id===id);
+  if(!t)return;
+  pushUndo(t.done?`Aufgabe „${t.title}“ geöffnet`:`Aufgabe „${t.title}“ erledigt`);
+  t.done=!t.done;
+  save();
+  render();
+}
+
+function moveTaskToToday(id){
+  ensureTasks();
+  let t=data.tasks.find(x=>x.id===id);
+  if(!t)return;
+  let todayStr=dateISO(new Date());
+  pushUndo(`Aufgabe „${t.title}“ auf Heute gelegt`);
+  t.dueDate=todayStr;
+  save();
+  render();
+  showNotice('Aufgabe auf Heute verschoben.');
+}
+
+function deleteTaskToTrash(id){
+  ensureTasks();
+  ensureTrash();
+  let idx=data.tasks.findIndex(x=>x.id===id);
+  if(idx===-1)return;
+  let [removed]=data.tasks.splice(idx,1);
+  pushUndo(`Aufgabe „${removed.title}“ gelöscht`);
+  data.trash.push({...removed,_kind:'task',deletedAt:Date.now()});
+  save();
+  render();
+}
+
+function convertTaskToEvent(task){
+  if(!task)return;
+  let dStr=task.dueDate||selected||dateISO(new Date());
+  let dur=getDefaultDurationMin();
+  let now=new Date(),m=Math.round((now.getHours()*60+now.getMinutes())/15)*15;
+  m=Math.max(0,Math.min(24*60-dur,m));
+  if(m<0)m=0;
+  let sVal=minToTime(m);
+  let eVal=minToTime(Math.min(23*60+59,m+dur));
+  let subText=(task.subtasks||[]).length
+    ? '\nTeilaufgaben:\n'+(task.subtasks||[]).map(s=>`${s.done?'[x]':'[ ]'} ${s.title}`).join('\n')
+    : '';
+  let fullNote=((task.note||'')+subText).trim();
+  view='day';
+  cursor=parseDate(dStr);
+  selected=dStr;
+  render();
+  eventForm({
+    id:null,
+    title:task.title,
+    date:dStr,
+    start:sVal,
+    end:eVal,
+    allDay:false,
+    color:task.color||getDefaultColorHex(),
+    location:'',
+    note:fullNote,
+    reminder:15
+  });
+}
+
+function openTaskModal(existing=null){
+  ensureTasks();
+  let t=existing||{id:null,title:'',done:false,dueDate:dateISO(new Date()),priority:'normal',color:getDefaultColorHex(),note:'',subtasks:[]};
+  let subs=Array.isArray(t.subtasks)?t.subtasks:[];
+  modal(`<h2>${t.id?'Aufgabe bearbeiten':'Neue Aufgabe'}</h2>
+    <form id="taskEditForm" style="display:flex;flex-direction:column;gap:12px">
+      <div class="form-section">
+        <div class="form-section-title">Aufgabendetails</div>
+        <div class="formgrid">
+          <div class="field full"><label>TITEL</label><input name="title" id="taskModalTitle" required maxlength="140" placeholder="z. B. Präsentation vorbereiten" value="${esc(t.title)}"></div>
+          <div class="field"><label>FÄLLIG AM (OPTIONAL)</label><input type="date" name="dueDate" value="${esc(t.dueDate||'')}"></div>
+          <div class="field"><label>PRIORITÄT</label>
+            <select name="priority">
+              <option value="normal" ${t.priority==='normal'?'selected':''}>Normal</option>
+              <option value="high" ${t.priority==='high'?'selected':''}>Wichtig</option>
+              <option value="urgent" ${t.priority==='urgent'?'selected':''}>Dringend</option>
+            </select>
+          </div>
+          <div class="field full"><label>FARBE</label>
+            <div class="swatches" id="taskColorSwatches">
+              ${palette.map(c=>`<button type="button" class="swatch ${c.toLowerCase()===(t.color||'').toLowerCase()?'active':''}" data-tcolor="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}
+            </div>
+            <input type="hidden" name="color" id="taskColorHidden" value="${esc(t.color||getDefaultColorHex())}">
+          </div>
+          <div class="field full"><label>NOTIZ · OPTIONAL</label><textarea name="note" placeholder="Details, Links oder Hinweise …">${esc(t.note||'')}</textarea></div>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <div class="form-section-title">Teilaufgaben / Checkliste</div>
+        <div class="subtask-list" id="subtaskList">
+          ${subs.map(s=>`<div class="subtask-row"><input type="checkbox" class="st-done" ${s.done?'checked':''}><input type="text" class="st-title" value="${esc(s.title)}" placeholder="Teilaufgabe …"><button type="button" class="trash-btn st-rm" title="Entfernen">✕</button></div>`).join('')}
+        </div>
+        <div><button type="button" class="subbtn" id="addSubtaskBtn" style="padding:6px 11px;font-size:12px">＋ Teilaufgabe hinzufügen</button></div>
+      </div>
+
+      <div class="modal-actions">
+        ${t.id?'<button type="button" class="danger" id="deleteTaskModalBtn">Löschen</button>':'<span></span>'}
+        <div class="right-actions">
+          ${t.id?'<button type="button" class="subbtn" id="toEventBtn">In Kalender</button>':''}
+          <button class="primary" type="submit">Speichern</button>
+        </div>
+      </div>
+    </form>`);
+
+  let form=document.getElementById('taskEditForm');
+  form.querySelectorAll('[data-tcolor]').forEach(btn=>{
+    btn.onclick=()=>{
+      let c=btn.dataset.tcolor;
+      document.getElementById('taskColorHidden').value=c;
+      form.querySelectorAll('[data-tcolor]').forEach(x=>x.classList.toggle('active',x.dataset.tcolor===c));
+    };
+  });
+
+  let subList=document.getElementById('subtaskList');
+  const wireSubRows=()=>{
+    subList.querySelectorAll('.st-rm').forEach(b=>{
+      b.onclick=()=>b.closest('.subtask-row').remove();
+    });
+  };
+  wireSubRows();
+  document.getElementById('addSubtaskBtn').onclick=()=>{
+    let row=document.createElement('div');
+    row.className='subtask-row';
+    row.innerHTML='<input type="checkbox" class="st-done"><input type="text" class="st-title" placeholder="Teilaufgabe …"><button type="button" class="trash-btn st-rm" title="Entfernen">✕</button>';
+    subList.appendChild(row);
+    wireSubRows();
+    let inp=row.querySelector('.st-title');
+    if(inp)inp.focus();
+  };
+
+  if(t.id){
+    document.getElementById('deleteTaskModalBtn').onclick=()=>{
+      closeModal();
+      deleteTaskToTrash(t.id);
+    };
+    let toEv=document.getElementById('toEventBtn');
+    if(toEv){
+      toEv.onclick=()=>{
+        closeModal();
+        convertTaskToEvent(t);
+      };
+    }
+  }
+
+  form.onsubmit=ev=>{
+    ev.preventDefault();
+    let titleVal=form.elements.title.value.trim();
+    if(!titleVal){showFormError(form,'Bitte einen Titel für die Aufgabe eingeben.');return}
+    let dueVal=form.elements.dueDate.value||'';
+    let prioVal=form.elements.priority.value||'normal';
+    let colVal=form.elements.color.value||getDefaultColorHex();
+    let noteVal=form.elements.note.value.trim();
+    let nextSubs=[];
+    subList.querySelectorAll('.subtask-row').forEach((row,idx)=>{
+      let stTitle=(row.querySelector('.st-title').value||'').trim();
+      if(!stTitle)return;
+      let stDone=!!row.querySelector('.st-done').checked;
+      nextSubs.push({id:'st_'+idx+'_'+Date.now().toString(36),title:stTitle,done:stDone});
+    });
+
+    if(t.id){
+      let target=data.tasks.find(x=>x.id===t.id);
+      if(target){
+        pushUndo(`Aufgabe „${target.title}“ bearbeitet`);
+        target.title=titleVal;
+        target.dueDate=dueVal;
+        target.priority=prioVal;
+        target.color=colVal;
+        target.note=noteVal;
+        target.subtasks=nextSubs;
+      }
+      save();
+      closeModal();
+      render();
+    }else{
+      addTaskItem(titleVal,dueVal,prioVal,colVal,noteVal,nextSubs);
+      closeModal();
+      render();
+    }
+  };
+}
+
+function renderTaskCard(t){
+  let st=Array.isArray(t.subtasks)?t.subtasks:[];
+  let stDone=st.filter(s=>s.done).length;
+  let status=taskDueStatus(t);
+  let dueHtml='';
+  if(t.dueDate){
+    let cls=status==='overdue'?'task-due overdue':(status==='today'?'task-due today':'task-due');
+    let label=status==='today'?'Heute':fmtDMY(t.dueDate);
+    dueHtml=`<span class="${cls}">📅 ${esc(label)}</span>`;
+  }
+  let subHtml=st.length?`<span>☑ ${stDone}/${st.length}</span>`:'';
+  let noteHtml=t.note?`<span>• ${esc(t.note.length>56?t.note.slice(0,56)+'…':t.note)}</span>`:'';
+  let prioCls=t.priority==='urgent'?'task-prio urgent':(t.priority==='high'?'task-prio high':'task-prio');
+  return `<div class="task-card ${t.done?'done':''}" data-task-id="${esc(t.id)}" style="--task-color:${esc(t.color||getDefaultColorHex())}">
+    <input type="checkbox" class="task-check" ${t.done?'checked':''} aria-label="Aufgabe erledigt">
+    <div class="task-main" data-open-task="${esc(t.id)}">
+      <div class="task-top-line">
+        <span class="task-title">${esc(t.title)}</span>
+        ${t.priority&&t.priority!=='normal'?`<span class="${prioCls}">${esc(prioLabel(t.priority))}</span>`:''}
+      </div>
+      <div class="task-meta">${dueHtml}${subHtml}${noteHtml}</div>
+    </div>
+    <div class="task-actions">
+      ${(!t.done&&status==='overdue')?`<button type="button" class="task-mini-btn" data-today-task="${esc(t.id)}">Auf Heute</button>`:''}
+      <button type="button" class="task-mini-btn" data-cal-task="${esc(t.id)}" title="In Termin umwandeln">＋ Termin</button>
+      <button type="button" class="trash-btn" data-del-task="${esc(t.id)}" title="In den Papierkorb" aria-label="Aufgabe löschen">🗑</button>
+    </div>
+  </div>`;
+}
+
+function tasksView(){
+  ensureTasks();
+  let all=data.tasks.slice();
+  let todayStr=dateISO(new Date());
+  let openAll=all.filter(t=>!t.done);
+  let overdue=openAll.filter(t=>t.dueDate&&t.dueDate<todayStr);
+  let todayList=openAll.filter(t=>t.dueDate===todayStr);
+  let upcoming=openAll.filter(t=>t.dueDate&&t.dueDate>todayStr).sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
+  let noDate=openAll.filter(t=>!t.dueDate);
+  let doneList=all.filter(t=>t.done);
+
+  const pills=[
+    {k:'all',l:'Alle offenen',c:openAll.length},
+    {k:'today',l:'Heute',c:todayList.length},
+    {k:'overdue',l:'Überfällig',c:overdue.length},
+    {k:'nodate',l:'Ohne Datum',c:noDate.length},
+    {k:'done',l:'Erledigt',c:doneList.length}
+  ];
+
+  let bodyHtml='';
+  if(taskFilter==='done'){
+    bodyHtml=`<div class="task-group"><div class="task-group-head"><span>Erledigt (${doneList.length})</span></div>${doneList.length?doneList.map(renderTaskCard).join(''):'<div class="empty">Noch keine erledigten Aufgaben.</div>'}</div>`;
+  }else if(taskFilter==='today'){
+    bodyHtml=`<div class="task-group"><div class="task-group-head"><span>Heute (${todayList.length})</span></div>${todayList.length?todayList.map(renderTaskCard).join(''):'<div class="empty">Keine Aufgaben für heute fällig.</div>'}</div>`;
+  }else if(taskFilter==='overdue'){
+    bodyHtml=`<div class="task-group"><div class="task-group-head overdue"><span>Überfällig (${overdue.length})</span></div>${overdue.length?overdue.map(renderTaskCard).join(''):'<div class="empty">Keine überfälligen Aufgaben.</div>'}</div>`;
+  }else if(taskFilter==='nodate'){
+    bodyHtml=`<div class="task-group"><div class="task-group-head"><span>Ohne Datum (${noDate.length})</span></div>${noDate.length?noDate.map(renderTaskCard).join(''):'<div class="empty">Keine Aufgaben ohne Datum.</div>'}</div>`;
+  }else{
+    let sections=[];
+    if(overdue.length)sections.push(`<div class="task-group"><div class="task-group-head overdue"><span>Überfällig (${overdue.length})</span></div>${overdue.map(renderTaskCard).join('')}</div>`);
+    if(todayList.length)sections.push(`<div class="task-group"><div class="task-group-head"><span>Heute (${todayList.length})</span></div>${todayList.map(renderTaskCard).join('')}</div>`);
+    if(upcoming.length)sections.push(`<div class="task-group"><div class="task-group-head"><span>Demnächst (${upcoming.length})</span></div>${upcoming.map(renderTaskCard).join('')}</div>`);
+    if(noDate.length)sections.push(`<div class="task-group"><div class="task-group-head"><span>Ohne Datum (${noDate.length})</span></div>${noDate.map(renderTaskCard).join('')}</div>`);
+    if(!sections.length){
+      sections.push('<div class="empty">Keine offenen Aufgaben. Leg oben direkt eine neue an!</div>');
+    }
+    if(doneList.length){
+      sections.push(`<div class="task-group"><div class="task-group-head"><button type="button" class="task-mini-btn" id="toggleDoneGroupBtn">${showCompletedTasks?'▾ Erledigte ausblenden':'▸ Erledigte anzeigen'} (${doneList.length})</button></div>${showCompletedTasks?doneList.map(renderTaskCard).join(''):''}</div>`);
+    }
+    bodyHtml=sections.join('');
+  }
+
+  return `<div class="tasks-shell">
+    <form class="task-quick-form" id="quickTaskForm">
+      <input type="text" class="task-quick-input" id="quickTaskTitle" placeholder="Neue Aufgabe hinzufügen & Enter drücken …" maxlength="140">
+      <input type="date" class="task-quick-date" id="quickTaskDue" value="${todayStr}">
+      <select class="task-quick-select" id="quickTaskPrio" aria-label="Priorität">
+        <option value="normal">Normal</option>
+        <option value="high">Wichtig</option>
+        <option value="urgent">Dringend</option>
+      </select>
+      <button type="submit" class="primary" style="padding:9px 14px;border-radius:10px">＋ Hinzufügen</button>
+      <button type="button" class="subbtn" id="openFullTaskBtn" style="padding:9px 11px;border-radius:10px">Details</button>
+    </form>
+    <div class="task-filters">
+      ${pills.map(p=>`<button type="button" class="task-filter-pill ${taskFilter===p.k?'active':''}" data-tfilter="${p.k}"><span>${esc(p.l)}</span><span class="task-filter-cnt">${p.c}</span></button>`).join('')}
+    </div>
+    ${bodyHtml}
+  </div>`;
+}
+
+function wireTasksView(){
+  let qForm=document.getElementById('quickTaskForm');
+  if(qForm){
+    qForm.onsubmit=ev=>{
+      ev.preventDefault();
+      let inp=document.getElementById('quickTaskTitle');
+      let due=document.getElementById('quickTaskDue').value||'';
+      let prio=document.getElementById('quickTaskPrio').value||'normal';
+      let created=addTaskItem(inp.value,due,prio);
+      if(created){
+        inp.value='';
+        render();
+        let nextInp=document.getElementById('quickTaskTitle');
+        if(nextInp)nextInp.focus();
+      }
+    };
+  }
+  let fullBtn=document.getElementById('openFullTaskBtn');
+  if(fullBtn){
+    fullBtn.onclick=()=>{
+      let draftTitle=(document.getElementById('quickTaskTitle')||{}).value||'';
+      let draftDue=(document.getElementById('quickTaskDue')||{}).value||dateISO(new Date());
+      let draftPrio=(document.getElementById('quickTaskPrio')||{}).value||'normal';
+      openTaskModal({id:null,title:draftTitle,dueDate:draftDue,priority:draftPrio,color:getDefaultColorHex(),note:'',subtasks:[]});
+    };
+  }
+  document.querySelectorAll('[data-tfilter]').forEach(b=>{
+    b.onclick=()=>{taskFilter=b.dataset.tfilter;render()};
+  });
+  let tDoneBtn=document.getElementById('toggleDoneGroupBtn');
+  if(tDoneBtn){
+    tDoneBtn.onclick=()=>{showCompletedTasks=!showCompletedTasks;render()};
+  }
+  document.querySelectorAll('.task-check').forEach(cb=>{
+    cb.onchange=()=>{
+      let card=cb.closest('[data-task-id]');
+      if(card)toggleTaskDone(card.dataset.taskId);
+    };
+  });
+  document.querySelectorAll('[data-open-task]').forEach(el=>{
+    el.onclick=()=>{
+      ensureTasks();
+      let t=data.tasks.find(x=>x.id===el.dataset.openTask);
+      if(t)openTaskModal(t);
+    };
+  });
+  document.querySelectorAll('[data-today-task]').forEach(b=>{
+    b.onclick=ev=>{ev.stopPropagation();moveTaskToToday(b.dataset.todayTask)};
+  });
+  document.querySelectorAll('[data-cal-task]').forEach(b=>{
+    b.onclick=ev=>{
+      ev.stopPropagation();
+      ensureTasks();
+      let t=data.tasks.find(x=>x.id===b.dataset.calTask);
+      if(t)convertTaskToEvent(t);
+    };
+  });
+  document.querySelectorAll('[data-del-task]').forEach(b=>{
+    b.onclick=ev=>{ev.stopPropagation();deleteTaskToTrash(b.dataset.delTask)};
+  });
+}
+
 function openTrashModal(){
   ensureTrash();
   const rows=()=>{
@@ -2733,9 +3167,16 @@ function openTrashModal(){
       let id=btn.dataset.restoreId;
       let found=data.trash.find(x=>x.id===id);
       if(found){
-        pushUndo(`Termin „${found.title||'Termin'}“ wiederhergestellt`);
-        let {deletedAt,...clean}=found;
-        data.events.push(clean);
+        let isTask=found._kind==='task';
+        let {deletedAt,_kind,...clean}=found;
+        if(isTask){
+          ensureTasks();
+          pushUndo(`Aufgabe „${found.title||'Aufgabe'}“ wiederhergestellt`);
+          data.tasks.unshift(clean);
+        }else{
+          pushUndo(`Termin „${found.title||'Termin'}“ wiederhergestellt`);
+          data.events.push(clean);
+        }
         data.trash=data.trash.filter(x=>x.id!==id);
         save();
         render();
@@ -2771,11 +3212,13 @@ function openTrashModal(){
 
 function exportBackupJSON(){
   ensureTrash();
+  ensureTasks();
   let payload={
     app:'ORBIT Calendar',
-    version:'1.2.1',
+    version:'1.3.0',
     exportedAt:new Date().toISOString(),
     events:Array.isArray(data.events)?data.events:[],
+    tasks:Array.isArray(data.tasks)?data.tasks:[],
     trash:Array.isArray(data.trash)?data.trash:[],
     theme:data.theme||'dark',
     selected:selected||dateISO(new Date())
@@ -2826,10 +3269,12 @@ function dedupeEvents(){
 }
 function openBackupModal(){
   ensureTrash();
+  ensureTasks();
   let evCount=(data.events||[]).length;
+  let tkCount=(data.tasks||[]).length;
   let trCount=(data.trash||[]).length;
   modal(`<h2>Backup & Daten</h2>
-    <div class="detail-meta">Aktuell gespeichert: ${evCount} Termine · ${trCount} im Papierkorb</div>
+    <div class="detail-meta">Aktuell gespeichert: ${evCount} Termine · ${tkCount} Aufgaben · ${trCount} im Papierkorb</div>
     <div class="day-list" style="margin-top:14px">
       <button type="button" class="subbtn" id="doDedupeEvents" style="padding:11px 14px;border-radius:10px;border-color:var(--accent)">Doppelte Termine automatisch entfernen</button>
       <button type="button" class="primary" id="doExportJson" style="padding:11px 14px;border-radius:10px">Backup als JSON herunterladen</button>
@@ -2887,6 +3332,17 @@ function openBackupModal(){
               existingTrashIds.add(item.id);
             }
           });
+          if(Array.isArray(parsed.tasks)){
+            ensureTasks();
+            let existingTaskIds=new Set((data.tasks||[]).map(x=>x.id));
+            parsed.tasks.forEach(tk=>{
+              if(!tk||!tk.title)return;
+              let copy={...tk};
+              if(existingTaskIds.has(copy.id))copy.id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+              existingTaskIds.add(copy.id);
+              data.tasks.push(copy);
+            });
+          }
           if(parsed.theme==='light'||parsed.theme==='dark')data.theme=parsed.theme;
           save();
           render();
@@ -2895,6 +3351,7 @@ function openBackupModal(){
         }else{
           pushUndo('Backup importiert');
           data.events=incomingEvents.filter(item=>item&&item.title&&item.date);
+          data.tasks=Array.isArray(parsed.tasks)?parsed.tasks.filter(tk=>tk&&tk.title):[];
           data.trash=incomingTrash;
           if(parsed.theme==='light'||parsed.theme==='dark')data.theme=parsed.theme;
           save();
@@ -3107,6 +3564,10 @@ function openMenuModal(){
       <button type="button" class="iconbtn" id="closeDrawerBtn" aria-label="Menü schließen" style="width:32px;height:32px;font-size:16px">✕</button>
     </div>
     <div class="menu-list" style="margin-top:0">
+      <button type="button" class="menu-item-btn" id="menuTasks">
+        <span class="menu-item-left"><span>☑</span><span><strong>Aufgaben</strong><span class="menu-item-sub" style="display:block">Eigener Aufgabenbereich</span></span></span>
+        <span class="menu-badge">${(data.tasks||[]).filter(t=>!t.done).length}</span>
+      </button>
       <button type="button" class="menu-item-btn" id="menuTrash">
         <span class="menu-item-left"><span>🗑</span><span><strong>Papierkorb</strong><span class="menu-item-sub" style="display:block">Gelöschte Termine</span></span></span>
         <span class="menu-badge">${trCount}</span>
@@ -3131,6 +3592,7 @@ function openMenuModal(){
   document.getElementById('closeDrawerBtn').onclick=closeMenuDrawer;
   document.getElementById('menuDefaults').onclick=()=>{closeMenuDrawer();openDefaultsModal()};
   document.getElementById('menuGrid').onclick=()=>{closeMenuDrawer();openGridModal()};
+  document.getElementById('menuTasks').onclick=()=>{closeMenuDrawer();view='tasks';render()};
   document.getElementById('menuTrash').onclick=()=>{closeMenuDrawer();openTrashModal()};
   document.getElementById('menuBackup').onclick=()=>{closeMenuDrawer();openBackupModal()};
   document.getElementById('menuNotify').onclick=()=>{closeMenuDrawer();openNotificationsModal()};
